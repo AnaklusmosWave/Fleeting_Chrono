@@ -1,0 +1,432 @@
+package com.example.ui.visualizations
+
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.example.engine.TimeCalendarEngine
+import com.example.model.DisplayDensity
+import com.example.model.SegmentStatus
+import com.example.model.TimeScope
+import com.example.model.TimeSegment
+import com.example.model.TimeSnapshot
+import com.example.ui.theme.LocalSuiShiPalette
+import kotlin.math.ceil
+
+private data class GridCellGeom(
+    val segmentIndex: Int,
+    val row: Int,
+    val col: Int
+)
+
+private data class GridLayoutPlan(
+    val rows: Int,
+    val cols: Int,
+    val hasRowLabels: Boolean,
+    val rowLabels: List<String>,
+    val cells: List<GridCellGeom>,
+    val showCellText: Boolean,
+    val isUltraDense: Boolean
+)
+
+private fun computeGridPlan(snapshot: TimeSnapshot): GridLayoutPlan {
+    val segs = snapshot.segments
+    val count = segs.size
+    if (count == 0) {
+        return GridLayoutPlan(1, 1, false, emptyList(), emptyList(), false, false)
+    }
+
+    val useGroupedRows = when {
+        snapshot.scope == TimeScope.YEAR && snapshot.density == DisplayDensity.DAY -> true      // 12 months × up to 31 days
+        snapshot.scope == TimeScope.QUARTER && snapshot.density == DisplayDensity.DAY -> true   // 3 months × up to 31 days
+        snapshot.scope == TimeScope.WEEK && snapshot.density == DisplayDensity.HOUR -> true     // 7 days × 24 hours
+        snapshot.scope == TimeScope.LIFE && snapshot.density == DisplayDensity.WEEK -> true     // age rows × 52 weeks
+        snapshot.scope == TimeScope.LIFE && snapshot.density == DisplayDensity.MONTH -> true    // age rows × 12 months
+        else -> false
+    }
+
+    if (useGroupedRows) {
+        val rows = snapshot.gridGroupCount.coerceAtLeast(1)
+        val cols = snapshot.gridMaxColumns.coerceAtLeast(1)
+        val labels = MutableList(rows) { "" }
+        val cells = ArrayList<GridCellGeom>(count)
+        for (i in segs.indices) {
+            val s = segs[i]
+            val r = s.groupIndex.coerceIn(0, rows - 1)
+            val c = s.indexInGroup.coerceIn(0, cols - 1)
+            if (labels[r].isEmpty() && s.groupLabel.isNotEmpty()) labels[r] = s.groupLabel
+            cells.add(GridCellGeom(i, r, c))
+        }
+        return GridLayoutPlan(
+            rows = rows,
+            cols = cols,
+            hasRowLabels = labels.any { it.isNotEmpty() },
+            rowLabels = labels,
+            cells = cells,
+            showCellText = false,
+            isUltraDense = count >= 800
+        )
+    }
+
+    // Non-grouped clean matrices
+    val cols = when {
+        snapshot.scope == TimeScope.TODAY && snapshot.density == DisplayDensity.HOUR -> 6          // 6 × 4 = 24
+        snapshot.scope == TimeScope.WEEK && snapshot.density == DisplayDensity.DAY -> 7            // 7 × 1
+        snapshot.scope == TimeScope.MONTH && snapshot.density == DisplayDensity.WEEK -> count.coerceIn(4, 6)
+        snapshot.scope == TimeScope.MONTH && snapshot.density == DisplayDensity.DAY -> 7           // Calendar-like 7 cols
+        snapshot.scope == TimeScope.QUARTER && snapshot.density == DisplayDensity.MONTH -> 3       // 3 × 1
+        snapshot.scope == TimeScope.QUARTER && snapshot.density == DisplayDensity.WEEK -> 7        // ~13-14 wks
+        snapshot.scope == TimeScope.YEAR && snapshot.density == DisplayDensity.QUARTER -> 2        // 2 × 2
+        snapshot.scope == TimeScope.YEAR && snapshot.density == DisplayDensity.MONTH -> 4          // 4 × 3
+        snapshot.scope == TimeScope.YEAR && snapshot.density == DisplayDensity.WEEK -> 10          // ~6 rows × 10 cols
+        snapshot.scope == TimeScope.LIFE && snapshot.density == DisplayDensity.YEAR -> 10          // Decade rows!
+        snapshot.scope == TimeScope.LIFE && snapshot.density == DisplayDensity.QUARTER -> 16       // 4 years per row
+        else -> 10
+    }
+    val rows = ceil(count / cols.toFloat()).toInt().coerceAtLeast(1)
+    val cells = ArrayList<GridCellGeom>(count)
+    for (i in segs.indices) {
+        cells.add(GridCellGeom(i, i / cols, i % cols))
+    }
+    return GridLayoutPlan(
+        rows = rows,
+        cols = cols,
+        hasRowLabels = false,
+        rowLabels = emptyList(),
+        cells = cells,
+        showCellText = count <= 31,
+        isUltraDense = count >= 800
+    )
+}
+
+@Composable
+fun GridVisualization(
+    snapshot: TimeSnapshot,
+    inspectedSegmentIndex: Int?,
+    onSelectSegment: (Int?) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalSuiShiPalette.current
+    val density = LocalDensity.current
+    val plan = remember(snapshot.scope, snapshot.density, snapshot.segments.size, snapshot.gridGroupCount) {
+        computeGridPlan(snapshot)
+    }
+
+    // Subtle soft breathing motion strictly for the live partial-fill edge of the current cell
+    val infinite = rememberInfiniteTransition(label = "cell_breath")
+    val pulse by infinite.animateFloat(
+        initialValue = 0.65f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "cell_pulse"
+    )
+
+    val rowLabelPaint = remember(palette.inkMuted) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.RIGHT
+            typeface = Typeface.MONOSPACE
+            color = palette.inkMuted.toArgb()
+        }
+    }
+
+    val cellTextPaint = remember(palette.inkPrimary) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.MONOSPACE
+            color = palette.inkPrimary.toArgb()
+        }
+    }
+
+    val cellTextLightPaint = remember(palette.canvasBg) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.MONOSPACE
+            color = palette.canvasBg.toArgb()
+        }
+    }
+
+    // Lookup map for O(1) touch hit-testing even with 4,000+ cells
+    val lookup = remember(plan) {
+        val map = IntArray(plan.rows * plan.cols) { -1 }
+        plan.cells.forEach { g ->
+            map[g.row * plan.cols + g.col] = g.segmentIndex
+        }
+        map
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        val availW = maxWidth
+        val availH = maxHeight
+        val labelWidth = if (plan.hasRowLabels) 26.dp else 0.dp
+        val labelGap = if (plan.hasRowLabels) 6.dp else 0.dp
+        val usableW = (availW - labelWidth - labelGap).coerceAtLeast(100.dp)
+
+        // Compute balanced square cell pitch fitting neatly in width & height
+        val rawCellW = usableW / plan.cols
+        val rawCellH = availH / plan.rows
+        val naturalPitch = minOf(rawCellW, rawCellH)
+
+        // Enforce readable floor only if ultra-tall (e.g. Life+Month = 82×12) where vertical scroll helps gracefully
+        val minReadablePitch = when {
+            plan.cols >= 50 -> 5.0.dp   // 82 × 52 fits cleanly on screen!
+            plan.cols == 12 && plan.rows > 40 -> 8.5.dp
+            else -> 6.dp
+        }
+        val cellPitch = naturalPitch.coerceAtLeast(minReadablePitch)
+        val maxSquareSize = if (snapshot.totalUnitCount <= 12) 84.dp else 56.dp
+        val finalPitch = cellPitch.coerceAtMost(maxSquareSize)
+
+        val gridPixelW = finalPitch * plan.cols
+        val totalCanvasW = labelWidth + labelGap + gridPixelW
+        val totalCanvasH = finalPitch * plan.rows
+
+        val needsScroll = totalCanvasH > availH + 2.dp
+        val scrollState = rememberScrollState()
+        val labelWidthPx = with(density) { labelWidth.toPx() }
+        val labelGapPx = with(density) { labelGap.toPx() }
+        val pitchPx = with(density) { finalPitch.toPx() }
+
+        fun hitTestGrid(offset: Offset): Int? {
+            val gx = offset.x - (labelWidthPx + labelGapPx)
+            val gy = offset.y
+            if (gx < 0f || gy < 0f) return null
+            val col = (gx / pitchPx).toInt()
+            val row = (gy / pitchPx).toInt()
+            if (col !in 0 until plan.cols || row !in 0 until plan.rows) return null
+            val segIdx = lookup[row * plan.cols + col]
+            return segIdx.takeIf { it >= 0 }
+        }
+
+        val percentText = TimeCalendarEngine.formatPercent(snapshot.overallProgress, decimals = 2)
+
+        val canvasModifier = Modifier
+            .width(totalCanvasW)
+            .height(totalCanvasH)
+            .semantics {
+                contentDescription = "${snapshot.scopeTitle} 小方格矩陣 進度 $percentText"
+            }
+            .pointerInput(plan, lookup) {
+                detectTapGestures { offset ->
+                    val hit = hitTestGrid(offset)
+                    if (hit != null) {
+                        onSelectSegment(if (hit == inspectedSegmentIndex) null else hit)
+                    } else {
+                        onSelectSegment(null)
+                    }
+                }
+            }
+            .pointerInput(plan, lookup) {
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        hitTestGrid(offset)?.let(onSelectSegment)
+                    },
+                    onDrag = { change, _ ->
+                        hitTestGrid(change.position)?.let(onSelectSegment)
+                    }
+                )
+            }
+
+        val drawContent = @Composable {
+            Canvas(modifier = canvasModifier) {
+                val originX = labelWidthPx + labelGapPx
+                val gapRatio = when {
+                    plan.isUltraDense -> 0.16f
+                    plan.cols >= 24 -> 0.18f
+                    plan.cols >= 12 -> 0.16f
+                    else -> 0.14f
+                }
+                val gapPx = (pitchPx * gapRatio).coerceAtLeast(0.75.dp.toPx())
+                val cellSize = (pitchPx - gapPx).coerceAtLeast(1.5f)
+                val halfGap = gapPx / 2f
+                val cornerPx = (cellSize * 0.22f).coerceIn(0.6.dp.toPx(), 6.dp.toPx())
+                val corner = CornerRadius(cornerPx, cornerPx)
+                val strokeW = if (plan.isUltraDense) 0.55.dp.toPx() else 1.dp.toPx()
+
+                // 1. Optional calm row labels (e.g. "1".."12" months or "0", "10", "20"... ages)
+                if (plan.hasRowLabels) {
+                    rowLabelPaint.textSize = (pitchPx * 0.56f).coerceIn(7.5.dp.toPx(), 11.dp.toPx())
+                    val fm = rowLabelPaint.fontMetrics
+                    val vOff = -(fm.ascent + fm.descent) / 2f
+                    plan.rowLabels.forEachIndexed { r, label ->
+                        if (label.isNotEmpty()) {
+                            val cy = r * pitchPx + pitchPx / 2f + vOff
+                            drawContext.canvas.nativeCanvas.drawText(
+                                label,
+                                labelWidthPx,
+                                cy,
+                                rowLabelPaint
+                            )
+                        }
+                    }
+                }
+
+                // 2. Single blazingly fast pass drawing all cells (even 4,000+ life weeks!)
+                val segs = snapshot.segments
+                val pathTmp = Path()
+                for (g in plan.cells) {
+                    val seg = segs[g.segmentIndex]
+                    val left = originX + g.col * pitchPx + halfGap
+                    val top = g.row * pitchPx + halfGap
+                    val topLeft = Offset(left, top)
+                    val sz = Size(cellSize, cellSize)
+                    val isSelected = g.segmentIndex == inspectedSegmentIndex
+
+                    when (seg.status) {
+                        SegmentStatus.PAST -> {
+                            drawRoundRect(
+                                color = palette.sand.copy(alpha = if (plan.isUltraDense) 0.90f else 0.94f),
+                                topLeft = topLeft,
+                                size = sz,
+                                cornerRadius = corner
+                            )
+                        }
+
+                        SegmentStatus.FUTURE -> {
+                            if (plan.isUltraDense) {
+                                // Clean whisper-light hollow frame for ultra-dense matrices
+                                drawRoundRect(
+                                    color = palette.track.copy(alpha = 0.65f),
+                                    topLeft = topLeft,
+                                    size = sz,
+                                    cornerRadius = corner
+                                )
+                            } else {
+                                drawRoundRect(
+                                    color = palette.cellFutureStroke.copy(alpha = 0.72f),
+                                    topLeft = topLeft,
+                                    size = sz,
+                                    cornerRadius = corner,
+                                    style = Stroke(width = strokeW)
+                                )
+                            }
+                        }
+
+                        SegmentStatus.CURRENT -> {
+                            // Hollow base frame
+                            drawRoundRect(
+                                color = palette.track,
+                                topLeft = topLeft,
+                                size = sz,
+                                cornerRadius = corner
+                            )
+                            // Real-time partial fill clipped neatly inside the rounded cell
+                            val fillW = (cellSize * seg.progress.toFloat()).coerceIn(cellSize * 0.04f, cellSize)
+                            pathTmp.reset()
+                            pathTmp.addRoundRect(
+                                androidx.compose.ui.geometry.RoundRect(
+                                    rect = Rect(left, top, left + cellSize, top + cellSize),
+                                    cornerRadius = corner
+                                )
+                            )
+                            clipPath(pathTmp) {
+                                drawRect(
+                                    color = palette.sandDeep.copy(alpha = 0.80f + 0.20f * pulse),
+                                    topLeft = topLeft,
+                                    size = Size(fillW, cellSize)
+                                )
+                                // Subtle shimmering edge line on the current progress frontier
+                                if (fillW < cellSize - 1f && !plan.isUltraDense) {
+                                    drawLine(
+                                        color = palette.selectedHighlight.copy(alpha = 0.45f * pulse),
+                                        start = Offset(left + fillW, top),
+                                        end = Offset(left + fillW, top + cellSize),
+                                        strokeWidth = 1.dp.toPx()
+                                    )
+                                }
+                            }
+                            // Crisp highlight border around the live current cell
+                            drawRoundRect(
+                                color = palette.sandDeep.copy(alpha = 0.65f + 0.35f * pulse),
+                                topLeft = topLeft,
+                                size = sz,
+                                cornerRadius = corner,
+                                style = Stroke(width = (strokeW * 1.4f).coerceAtLeast(1.dp.toPx()))
+                            )
+                        }
+                    }
+
+                    // Inspected cell highlight ring
+                    if (isSelected) {
+                        val expand = if (plan.isUltraDense) 1.5.dp.toPx() else 2.dp.toPx()
+                        drawRoundRect(
+                            color = palette.selectedHighlight,
+                            topLeft = Offset(left - expand, top - expand),
+                            size = Size(cellSize + expand * 2f, cellSize + expand * 2f),
+                            cornerRadius = CornerRadius(cornerPx + expand * 0.6f, cornerPx + expand * 0.6f),
+                            style = Stroke(width = 1.6.dp.toPx())
+                        )
+                    }
+
+                    // Minimal cell labels for sparse grids (<= 31 cells)
+                    if (plan.showCellText && cellSize >= 24.dp.toPx()) {
+                        val tSize = (cellSize * 0.28f).coerceIn(9.dp.toPx(), 13.dp.toPx())
+                        val paint = if (seg.status == SegmentStatus.PAST) cellTextLightPaint else cellTextPaint
+                        paint.textSize = tSize
+                        val fm = paint.fontMetrics
+                        val vOff = -(fm.ascent + fm.descent) / 2f
+                        drawContext.canvas.nativeCanvas.drawText(
+                            seg.shortLabel,
+                            left + cellSize / 2f,
+                            top + cellSize / 2f + vOff,
+                            paint
+                        )
+                    }
+                }
+            }
+        }
+
+        if (needsScroll) {
+            androidx.compose.foundation.layout.Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                drawContent()
+            }
+        } else {
+            drawContent()
+        }
+    }
+}

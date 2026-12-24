@@ -1,0 +1,117 @@
+name: Nightly Android APK
+
+on:
+  schedule:
+    # 每天 02:00 (UTC+8，即 UTC 18:00) 自動建置
+    - cron: '0 18 * * *'
+  # 也可以在 GitHub Actions 頁面手動點擊觸發
+  workflow_dispatch:
+  # 若希望每次 push 到 main 也自動建置，可取消下面註解：
+  # push:
+  #   branches:
+  #     - main
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME/cmdline-tools" ]; then
+            yes | "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
+          fi
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Check signing secrets
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "mode=release" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets detected. Building signed Release APK."
+          else
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets not set. Falling back to Debug APK."
+          fi
+
+      # 使用固定個人 JKS（請在 GitHub Secrets 設定 KEYSTORE_BASE64 / STORE_PASSWORD / KEY_PASSWORD）
+      # 注意：app/build.gradle.kts 中 keyAlias 固定為 "upload"
+      - name: Decode Release JKS and build Release APK
+        if: steps.signing.outputs.mode == 'release'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+        run: |
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > "$KEYSTORE_PATH"
+          ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Clean up temporary JKS
+        if: always() && steps.signing.outputs.mode == 'release'
+        run: rm -f "$GITHUB_WORKSPACE/my-upload-key.jks"
+
+      # 若尚未設定 Release Secrets，則自動改用 debug.keystore 建置（密碼與別名皆為標準 Android debug 值）
+      - name: Prepare debug.keystore (fallback)
+        if: steps.signing.outputs.mode == 'debug'
+        run: |
+          if [ -f debug.keystore.base64 ]; then
+            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+          elif [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Build Debug APK (fallback)
+        if: steps.signing.outputs.mode == 'debug'
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Upload Release APK artifact
+        if: steps.signing.outputs.mode == 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: suishi-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Upload Debug APK artifact
+        if: steps.signing.outputs.mode == 'debug'
+        uses: actions/upload-artifact@v4
+        with:
+          name: suishi-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+          if-no-files-found: error

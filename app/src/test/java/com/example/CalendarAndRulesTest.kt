@@ -1,0 +1,144 @@
+package com.example
+
+import com.example.engine.TimeCalendarEngine
+import com.example.model.DisplayDensity
+import com.example.model.LifeConfig
+import com.example.model.SegmentStatus
+import com.example.model.SimpleDate
+import com.example.model.TimeScope
+import com.example.model.ViewCombinationRules
+import com.example.model.VisualizationMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Calendar
+import java.util.TimeZone
+
+class CalendarAndRulesTest {
+
+    private val utc: TimeZone = TimeZone.getTimeZone("UTC")
+
+    private fun utcMillis(y: Int, m: Int, d: Int, h: Int = 12, min: Int = 0): Long {
+        val cal = Calendar.getInstance(utc)
+        cal.clear()
+        cal.set(y, m - 1, d, h, min, 0)
+        return cal.timeInMillis
+    }
+
+    @Test
+    fun leapYearAndMonthLengthsAreExact() {
+        assertTrue(TimeCalendarEngine.isLeapYear(2024))
+        assertFalse(TimeCalendarEngine.isLeapYear(2026))
+        assertFalse(TimeCalendarEngine.isLeapYear(1900))
+        assertTrue(TimeCalendarEngine.isLeapYear(2000))
+
+        assertEquals(29, TimeCalendarEngine.daysInMonth(2024, 2))
+        assertEquals(28, TimeCalendarEngine.daysInMonth(2026, 2))
+        assertEquals(366, TimeCalendarEngine.daysInYear(2024))
+        assertEquals(365, TimeCalendarEngine.daysInYear(2026))
+    }
+
+    @Test
+    fun isoWeeksPerYearMatchRealCalendar52Or53() {
+        assertEquals(52, TimeCalendarEngine.isoWeeksInYear(2024))
+        assertEquals(52, TimeCalendarEngine.isoWeeksInYear(2025))
+        assertEquals(53, TimeCalendarEngine.isoWeeksInYear(2026))
+        assertEquals(53, TimeCalendarEngine.isoWeeksInYear(2020))
+    }
+
+    @Test
+    fun yearDayGroupingShowsReal12MonthRows() {
+        val leapSnap = TimeCalendarEngine.buildSnapshot(
+            nowMillis = utcMillis(2024, 2, 29, 12, 0),
+            scope = TimeScope.YEAR,
+            density = DisplayDensity.DAY,
+            lifeConfig = LifeConfig(),
+            timeZone = utc
+        )
+        assertEquals(366, leapSnap.totalUnitCount)
+        assertEquals(12, leapSnap.gridGroupCount)
+        assertEquals(31, leapSnap.gridMaxColumns)
+        assertEquals(29, leapSnap.segments.count { it.groupIndex == 1 }) // February 2024
+        assertEquals(SegmentStatus.CURRENT, leapSnap.segments[leapSnap.currentSegmentIndex].status)
+        assertTrue(leapSnap.segments[leapSnap.currentSegmentIndex].isLeapNote)
+
+        val normalSnap = TimeCalendarEngine.buildSnapshot(
+            nowMillis = utcMillis(2026, 12, 24, 12, 0),
+            scope = TimeScope.YEAR,
+            density = DisplayDensity.DAY,
+            lifeConfig = LifeConfig(),
+            timeZone = utc
+        )
+        assertEquals(365, normalSnap.totalUnitCount)
+        assertEquals(28, normalSnap.segments.count { it.groupIndex == 1 }) // February 2026
+    }
+
+    @Test
+    fun realDayFractionsMatchMonthLengths() {
+        val snap = TimeCalendarEngine.buildSnapshot(
+            nowMillis = utcMillis(2026, 6, 1, 0, 0),
+            scope = TimeScope.YEAR,
+            density = DisplayDensity.MONTH,
+            lifeConfig = LifeConfig(),
+            timeZone = utc
+        )
+        assertEquals(12, snap.totalUnitCount)
+        val janSpan = snap.segments[0].endFraction - snap.segments[0].startFraction
+        val febSpan = snap.segments[1].endFraction - snap.segments[1].startFraction
+        assertEquals(31f / 365f, janSpan, 0.0005f)
+        assertEquals(28f / 365f, febSpan, 0.0005f)
+    }
+
+    @Test
+    fun gridHidesContinuousAndLifeExcludesDay() {
+        for (scope in TimeScope.entries) {
+            val gridDensities = ViewCombinationRules.availableDensities(scope, VisualizationMode.GRID)
+            assertFalse(
+                "GRID must not expose CONTINUOUS for $scope",
+                DisplayDensity.CONTINUOUS in gridDensities
+            )
+        }
+        val lifeRing = ViewCombinationRules.availableDensities(TimeScope.LIFE, VisualizationMode.RING)
+        assertFalse(DisplayDensity.DAY in lifeRing)
+        assertTrue(DisplayDensity.YEAR in lifeRing)
+        assertTrue(DisplayDensity.WEEK in lifeRing)
+
+        // Switching from YEAR+CONTINUOUS(RING) to GRID resolves to a valid grid density
+        val resolved = ViewCombinationRules.resolveDensity(
+            scope = TimeScope.YEAR,
+            mode = VisualizationMode.GRID,
+            requested = DisplayDensity.CONTINUOUS
+        )
+        assertTrue(resolved != DisplayDensity.CONTINUOUS)
+    }
+
+    @Test
+    fun hourglassGraduationVsBeadRules() {
+        assertTrue(ViewCombinationRules.hourglassUsesGraduationLines(TimeScope.YEAR, DisplayDensity.QUARTER))
+        assertTrue(ViewCombinationRules.hourglassUsesGraduationLines(TimeScope.YEAR, DisplayDensity.MONTH))
+        assertTrue(ViewCombinationRules.hourglassUsesGraduationLines(TimeScope.QUARTER, DisplayDensity.MONTH))
+        assertTrue(ViewCombinationRules.hourglassUsesGraduationLines(TimeScope.MONTH, DisplayDensity.WEEK))
+
+        assertTrue(ViewCombinationRules.hourglassUsesBeads(TimeScope.TODAY, DisplayDensity.HOUR))
+        assertTrue(ViewCombinationRules.hourglassUsesBeads(TimeScope.YEAR, DisplayDensity.DAY))
+        assertTrue(ViewCombinationRules.hourglassUsesBeads(TimeScope.LIFE, DisplayDensity.YEAR))
+        assertFalse(ViewCombinationRules.hourglassUsesBeads(TimeScope.YEAR, DisplayDensity.CONTINUOUS))
+    }
+
+    @Test
+    fun lifeWeekMatrixUses52WeeksPerYear() {
+        val life = LifeConfig(birthDate = SimpleDate(1995, 6, 15), expectancyYears = 80)
+        val snap = TimeCalendarEngine.buildSnapshot(
+            nowMillis = utcMillis(2026, 12, 24, 12, 0),
+            scope = TimeScope.LIFE,
+            density = DisplayDensity.WEEK,
+            lifeConfig = life,
+            timeZone = utc
+        )
+        assertEquals(80 * 52, snap.totalUnitCount)
+        assertEquals(80, snap.gridGroupCount)
+        assertEquals(52, snap.gridMaxColumns)
+        assertEquals(31, TimeCalendarEngine.computeExactAgeYears(life.birthDate, SimpleDate(2026, 12, 24)))
+    }
+}

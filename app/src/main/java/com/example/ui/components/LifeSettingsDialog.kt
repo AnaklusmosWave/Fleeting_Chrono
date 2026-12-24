@@ -1,0 +1,312 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import com.example.engine.TimeCalendarEngine
+import com.example.model.LifeConfig
+import com.example.model.SimpleDate
+import com.example.ui.theme.LocalSuiShiPalette
+import com.example.ui.theme.NumericTextStyles
+import kotlin.math.roundToInt
+
+@Composable
+fun LifeSettingsDialog(
+    initialConfig: LifeConfig,
+    currentYear: Int,
+    onDismiss: () -> Unit,
+    onSave: (LifeConfig) -> Unit
+) {
+    val palette = LocalSuiShiPalette.current
+    var birthYear by remember(initialConfig) { mutableIntStateOf(initialConfig.birthDate.year) }
+    var birthMonth by remember(initialConfig) { mutableIntStateOf(initialConfig.birthDate.month) }
+    var birthDay by remember(initialConfig) { mutableIntStateOf(initialConfig.birthDate.day) }
+    var expectancy by remember(initialConfig) { mutableIntStateOf(initialConfig.clampedExpectancy) }
+
+    val maxDayInMonth = TimeCalendarEngine.daysInMonth(birthYear, birthMonth)
+    if (birthDay > maxDayInMonth) {
+        birthDay = maxDayInMonth
+    }
+
+    val minBirthYear = 1920
+    val maxBirthYear = currentYear.coerceAtLeast(2020)
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            tonalElevation = 2.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp)
+            ) {
+                Text(
+                    text = "人生時間設定",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.inkPrimary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "設定將儲存於本機，用於計算真實人生區間與進度。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.inkMuted
+                )
+
+                Spacer(modifier = Modifier.height(20.dp))
+                Text(
+                    text = "出生日期",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.inkSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // Compact steppers for Year / Month / Day
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DateStepperRow(
+                        label = "年",
+                        valueText = "$birthYear",
+                        canDec = birthYear > minBirthYear,
+                        canInc = birthYear < maxBirthYear,
+                        onDec = { birthYear = (birthYear - 1).coerceAtLeast(minBirthYear) },
+                        onInc = { birthYear = (birthYear + 1).coerceAtMost(maxBirthYear) },
+                        testTagPrefix = "birth_year"
+                    )
+                    DateStepperRow(
+                        label = "月",
+                        valueText = "%02d".format(birthMonth),
+                        canDec = birthMonth > 1,
+                        canInc = birthMonth < 12,
+                        onDec = { birthMonth = (birthMonth - 1).coerceAtLeast(1) },
+                        onInc = { birthMonth = (birthMonth + 1).coerceAtMost(12) },
+                        testTagPrefix = "birth_month"
+                    )
+                    DateStepperRow(
+                        label = "日",
+                        valueText = "%02d".format(birthDay),
+                        canDec = birthDay > 1,
+                        canInc = birthDay < maxDayInMonth,
+                        onDec = { birthDay = (birthDay - 1).coerceAtLeast(1) },
+                        onInc = { birthDay = (birthDay + 1).coerceAtMost(maxDayInMonth) },
+                        testTagPrefix = "birth_day"
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+                HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Life expectancy slider + fine +/- steppers (40 - 120 years)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "預期壽命",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.inkSecondary
+                    )
+                    Text(
+                        text = "$expectancy 歲",
+                        style = NumericTextStyles.metricValue,
+                        color = if (palette.isDark) palette.sand else palette.sandDeep
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = { expectancy = (expectancy - 1).coerceAtLeast(LifeConfig.MIN_EXPECTANCY) },
+                        enabled = expectancy > LifeConfig.MIN_EXPECTANCY,
+                        modifier = Modifier.testTag("expectancy_dec")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Remove,
+                            contentDescription = "減少預期壽命",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Slider(
+                        value = expectancy.toFloat(),
+                        onValueChange = { expectancy = it.roundToInt().coerceIn(LifeConfig.MIN_EXPECTANCY, LifeConfig.MAX_EXPECTANCY) },
+                        valueRange = LifeConfig.MIN_EXPECTANCY.toFloat()..LifeConfig.MAX_EXPECTANCY.toFloat(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("expectancy_slider"),
+                        colors = SliderDefaults.colors(
+                            thumbColor = palette.sand,
+                            activeTrackColor = palette.sand,
+                            inactiveTrackColor = palette.track
+                        )
+                    )
+                    IconButton(
+                        onClick = { expectancy = (expectancy + 1).coerceAtMost(LifeConfig.MAX_EXPECTANCY) },
+                        enabled = expectancy < LifeConfig.MAX_EXPECTANCY,
+                        modifier = Modifier.testTag("expectancy_inc")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = "增加預期壽命",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 48.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "40 歲",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.inkMuted
+                    )
+                    Text(
+                        text = "120 歲",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.inkMuted
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(22.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("life_cancel_button")
+                    ) {
+                        Text("取消", color = palette.inkSecondary)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = {
+                            val clampedDay = birthDay.coerceIn(1, TimeCalendarEngine.daysInMonth(birthYear, birthMonth))
+                            onSave(
+                                LifeConfig(
+                                    birthDate = SimpleDate(birthYear, birthMonth, clampedDay),
+                                    expectancyYears = expectancy
+                                )
+                            )
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.inkPrimary,
+                            contentColor = palette.canvasBg
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.testTag("life_save_button")
+                    ) {
+                        Text("儲存設定")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DateStepperRow(
+    label: String,
+    valueText: String,
+    canDec: Boolean,
+    canInc: Boolean,
+    onDec: () -> Unit,
+    onInc: () -> Unit,
+    testTagPrefix: String
+) {
+    val palette = LocalSuiShiPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(palette.canvasBg)
+            .border(0.75.dp, palette.hairline, RoundedCornerShape(10.dp))
+            .padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.inkMuted
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = onDec,
+                enabled = canDec,
+                modifier = Modifier.testTag("${testTagPrefix}_dec")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Remove,
+                    contentDescription = "減少$label",
+                    modifier = Modifier.size(18.dp),
+                    tint = if (canDec) palette.inkPrimary else palette.inkMuted.copy(alpha = 0.4f)
+                )
+            }
+            Text(
+                text = valueText,
+                style = NumericTextStyles.metricValue,
+                color = palette.inkPrimary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(52.dp)
+            )
+            IconButton(
+                onClick = onInc,
+                enabled = canInc,
+                modifier = Modifier.testTag("${testTagPrefix}_inc")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Add,
+                    contentDescription = "增加$label",
+                    modifier = Modifier.size(18.dp),
+                    tint = if (canInc) palette.inkPrimary else palette.inkMuted.copy(alpha = 0.4f)
+                )
+            }
+        }
+    }
+}

@@ -1,0 +1,791 @@
+package com.example.engine
+
+import com.example.model.DisplayDensity
+import com.example.model.LifeConfig
+import com.example.model.SegmentStatus
+import com.example.model.SimpleDate
+import com.example.model.TimeScope
+import com.example.model.TimeSegment
+import com.example.model.TimeSnapshot
+import java.util.Calendar
+import java.util.TimeZone
+import kotlin.math.floor
+import kotlin.math.max
+
+/**
+ * Pure Gregorian calendar engine compatible with API 24+ (no java.time desugaring required).
+ * Handles leap years, true month lengths, Monday-start ISO weeks (52/53 per year),
+ * and life-span intervals anchored to the user's local timezone.
+ */
+object TimeCalendarEngine {
+
+    private val MONTH_NAMES_CN = arrayOf(
+        "一月", "二月", "三月", "四月", "五月", "六月",
+        "七月", "八月", "九月", "十月", "十一月", "十二月"
+    )
+
+    private val WEEKDAY_NAMES_CN = arrayOf(
+        "週一", "週二", "週三", "週四", "週五", "週六", "週日"
+    )
+
+    fun isLeapYear(year: Int): Boolean =
+        (year % 4 == 0 && year % 100 != 0) || (year % 400 == 0)
+
+    fun daysInYear(year: Int): Int = if (isLeapYear(year)) 366 else 365
+
+    fun daysInMonth(year: Int, month: Int): Int = when (month) {
+        1, 3, 5, 7, 8, 10, 12 -> 31
+        4, 6, 9, 11 -> 30
+        2 -> if (isLeapYear(year)) 29 else 28
+        else -> 30
+    }
+
+    /**
+     * Converts proleptic Gregorian date to days since 1970-01-01 (Howard Hinnant's algorithm).
+     */
+    fun toEpochDay(year: Int, month: Int, day: Int): Long {
+        val y = year.toLong() - if (month <= 2) 1L else 0L
+        val era = (if (y >= 0) y else y - 399) / 400
+        val yoe = y - era * 400
+        val m = month.toLong()
+        val doy = (153 * (m + if (m > 2) -3 else 9) + 2) / 5 + day - 1
+        val doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        return era * 146097 + doe - 719468
+    }
+
+    fun fromEpochDay(epochDay: Long): SimpleDate {
+        val z = epochDay + 719468
+        val era = (if (z >= 0) z else z - 146096) / 146097
+        val doe = z - era * 146097
+        val yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+        val y = yoe + era * 400
+        val doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+        val mp = (5 * doy + 2) / 153
+        val d = doy - (153 * mp + 2) / 5 + 1
+        val m = mp + if (mp < 10) 3 else -9
+        return SimpleDate((y + if (m <= 2) 1 else 0).toInt(), m.toInt(), d.toInt())
+    }
+
+    /** Returns 1 (Monday) .. 7 (Sunday). */
+    fun dayOfWeekMon1(date: SimpleDate): Int {
+        val epochDay = toEpochDay(date.year, date.month, date.day)
+        // 1970-01-01 was Thursday (4).
+        val mod = ((epochDay + 3) % 7 + 7) % 7
+        return (mod + 1).toInt()
+    }
+
+    fun addDays(date: SimpleDate, days: Long): SimpleDate =
+        fromEpochDay(toEpochDay(date.year, date.month, date.day) + days)
+
+    fun addMonthsClamped(date: SimpleDate, monthsToAdd: Int): SimpleDate {
+        val totalMonths = date.year * 12 + (date.month - 1) + monthsToAdd
+        val newYear = Math.floorDiv(totalMonths, 12)
+        val newMonth = Math.floorMod(totalMonths, 12) + 1
+        val maxDay = daysInMonth(newYear, newMonth)
+        return SimpleDate(newYear, newMonth, date.day.coerceAtMost(maxDay))
+    }
+
+    /**
+     * Exact ISO 8601 week count in a calendar year (always 52 or 53).
+     */
+    fun isoWeeksInYear(year: Int): Int {
+        val jan1Dow = dayOfWeekMon1(SimpleDate(year, 1, 1))
+        // A year has 53 ISO weeks if Jan 1 is Thursday, or Dec 31 is Thursday (Jan 1 is Wed in leap year).
+        return if (jan1Dow == 4 || (jan1Dow == 3 && isLeapYear(year))) 53 else 52
+    }
+
+    /**
+     * Returns Monday starting ISO Week 1 of the given calendar year.
+     */
+    fun isoWeek1Start(year: Int): SimpleDate {
+        val jan4 = SimpleDate(year, 1, 4)
+        val dow = dayOfWeekMon1(jan4)
+        return addDays(jan4, -(dow - 1).toLong())
+    }
+
+    fun startOfDayMillis(date: SimpleDate, timeZone: TimeZone): Long {
+        val cal = Calendar.getInstance(timeZone)
+        cal.clear()
+        cal.set(date.year, date.month - 1, date.day, 0, 0, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
+    fun startOfHourMillis(date: SimpleDate, hour: Int, timeZone: TimeZone): Long {
+        val cal = Calendar.getInstance(timeZone)
+        cal.clear()
+        cal.set(date.year, date.month - 1, date.day, hour, 0, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
+    fun buildSnapshot(
+        nowMillis: Long,
+        scope: TimeScope,
+        density: DisplayDensity,
+        lifeConfig: LifeConfig,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): TimeSnapshot {
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
+        val year = cal.get(Calendar.YEAR)
+        val month = cal.get(Calendar.MONTH) + 1
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
+        val minute = cal.get(Calendar.MINUTE)
+        val second = cal.get(Calendar.SECOND)
+        val today = SimpleDate(year, month, day)
+
+        val (scopeStartDate, scopeEndDateExclusive, scopeTitle, scopeRangeText) = when (scope) {
+            TimeScope.TODAY -> {
+                val end = addDays(today, 1)
+                Quadruple(today, end, "本日", "${today.formatSlash()} (${WEEKDAY_NAMES_CN[dayOfWeekMon1(today) - 1]})")
+            }
+            TimeScope.WEEK -> {
+                val dow = dayOfWeekMon1(today)
+                val monday = addDays(today, -(dow - 1).toLong())
+                val nextMonday = addDays(monday, 7)
+                val sunday = addDays(monday, 6)
+                Quadruple(monday, nextMonday, "本週", "${monday.formatMonthDay()} – ${sunday.formatMonthDay()}")
+            }
+            TimeScope.MONTH -> {
+                val first = SimpleDate(year, month, 1)
+                val last = SimpleDate(year, month, daysInMonth(year, month))
+                val nextFirst = addDays(last, 1)
+                Quadruple(first, nextFirst, "${year}年 ${MONTH_NAMES_CN[month - 1]}", "${first.formatSlash()} – ${last.formatSlash()}")
+            }
+            TimeScope.QUARTER -> {
+                val q = (month - 1) / 3 + 1
+                val startMonth = (q - 1) * 3 + 1
+                val endMonth = startMonth + 2
+                val first = SimpleDate(year, startMonth, 1)
+                val last = SimpleDate(year, endMonth, daysInMonth(year, endMonth))
+                val nextFirst = addDays(last, 1)
+                Quadruple(first, nextFirst, "${year}年 第 ${q} 季", "${first.formatSlash()} – ${last.formatSlash()}")
+            }
+            TimeScope.YEAR -> {
+                val first = SimpleDate(year, 1, 1)
+                val last = SimpleDate(year, 12, 31)
+                val nextFirst = SimpleDate(year + 1, 1, 1)
+                val leapNote = if (isLeapYear(year)) "閏年 366 天" else "平年 365 天"
+                Quadruple(first, nextFirst, "${year}年", "${first.formatSlash()} – ${last.formatSlash()} · $leapNote")
+            }
+            TimeScope.LIFE -> {
+                val birth = lifeConfig.birthDate
+                val endAge = lifeConfig.clampedExpectancy
+                val endExclusive = addMonthsClamped(birth, endAge * 12)
+                val endInclusive = addDays(endExclusive, -1)
+                Quadruple(birth, endExclusive, "人生 ($endAge 歲)", "${birth.formatSlash()} – ${endInclusive.formatSlash()}")
+            }
+        }
+
+        val scopeStartMillis = startOfDayMillis(scopeStartDate, timeZone)
+        val scopeEndMillis = startOfDayMillis(scopeEndDateExclusive, timeZone)
+        val totalMillis = max(1L, scopeEndMillis - scopeStartMillis)
+        val elapsedMillis = (nowMillis - scopeStartMillis).coerceIn(0L, totalMillis)
+        val remainingMillis = (totalMillis - elapsedMillis).coerceAtLeast(0L)
+        val overallProgress = elapsedMillis.toDouble() / totalMillis.toDouble()
+
+        val segmentBuild = buildSegments(
+            nowMillis = nowMillis,
+            today = today,
+            scope = scope,
+            density = density,
+            scopeStartDate = scopeStartDate,
+            scopeEndDateExclusive = scopeEndDateExclusive,
+            scopeStartMillis = scopeStartMillis,
+            scopeEndMillis = scopeEndMillis,
+            lifeConfig = lifeConfig,
+            timeZone = timeZone
+        )
+
+        val currentIdx = segmentBuild.segments.indexOfFirst { it.status == SegmentStatus.CURRENT }
+            .let { idx ->
+                when {
+                    idx >= 0 -> idx
+                    overallProgress >= 1.0 -> segmentBuild.segments.lastIndex
+                    else -> -1
+                }
+            }
+
+        val completedCount = segmentBuild.segments.count { it.status == SegmentStatus.PAST }
+        val positionLabel = buildPositionLabel(
+            scope = scope,
+            density = density,
+            today = today,
+            hour = hour,
+            minute = minute,
+            lifeConfig = lifeConfig,
+            currentSegment = segmentBuild.segments.getOrNull(currentIdx),
+            totalUnits = segmentBuild.segments.size
+        )
+
+        return TimeSnapshot(
+            nowMillis = nowMillis,
+            nowYear = year,
+            nowMonth = month,
+            nowDay = day,
+            nowHour = hour,
+            nowMinute = minute,
+            nowSecond = second,
+            scope = scope,
+            density = density,
+            scopeTitle = scopeTitle,
+            scopeRangeText = scopeRangeText,
+            scopeStartMillis = scopeStartMillis,
+            scopeEndMillis = scopeEndMillis,
+            elapsedMillis = elapsedMillis,
+            remainingMillis = remainingMillis,
+            totalMillis = totalMillis,
+            overallProgress = overallProgress,
+            currentPositionLabel = positionLabel,
+            elapsedFormatted = formatDuration(elapsedMillis, scope),
+            remainingFormatted = formatDuration(remainingMillis, scope),
+            segments = segmentBuild.segments,
+            currentSegmentIndex = currentIdx,
+            totalUnitCount = segmentBuild.segments.size,
+            completedUnitCount = completedCount,
+            gridGroupCount = segmentBuild.groupCount,
+            gridMaxColumns = segmentBuild.maxColumns,
+            isLeapYear = isLeapYear(year)
+        )
+    }
+
+    private data class SegmentBuildResult(
+        val segments: List<TimeSegment>,
+        val groupCount: Int = 0,
+        val maxColumns: Int = 0
+    )
+
+    private fun buildSegments(
+        nowMillis: Long,
+        today: SimpleDate,
+        scope: TimeScope,
+        density: DisplayDensity,
+        scopeStartDate: SimpleDate,
+        scopeEndDateExclusive: SimpleDate,
+        scopeStartMillis: Long,
+        scopeEndMillis: Long,
+        lifeConfig: LifeConfig,
+        timeZone: TimeZone
+    ): SegmentBuildResult {
+        val totalScopeMillis = max(1L, scopeEndMillis - scopeStartMillis).toDouble()
+
+        fun makeSegment(
+            index: Int,
+            label: String,
+            shortLabel: String,
+            rangeText: String,
+            startMs: Long,
+            endMs: Long,
+            groupIndex: Int = 0,
+            groupLabel: String = "",
+            indexInGroup: Int = index,
+            isLeapNote: Boolean = false
+        ): TimeSegment {
+            val clampedStart = startMs.coerceIn(scopeStartMillis, scopeEndMillis)
+            val clampedEnd = endMs.coerceIn(clampedStart, scopeEndMillis)
+            val startFrac = ((clampedStart - scopeStartMillis).toDouble() / totalScopeMillis).toFloat()
+            val endFrac = ((clampedEnd - scopeStartMillis).toDouble() / totalScopeMillis).toFloat()
+            val duration = max(1L, endMs - startMs).toDouble()
+            val progress = ((nowMillis - startMs).toDouble() / duration).coerceIn(0.0, 1.0)
+            val status = when {
+                nowMillis >= endMs -> SegmentStatus.PAST
+                nowMillis < startMs -> SegmentStatus.FUTURE
+                else -> SegmentStatus.CURRENT
+            }
+            return TimeSegment(
+                index = index,
+                label = label,
+                shortLabel = shortLabel,
+                rangeText = rangeText,
+                startMillis = startMs,
+                endMillis = endMs,
+                startFraction = startFrac,
+                endFraction = endFrac,
+                progress = progress,
+                status = status,
+                groupIndex = groupIndex,
+                groupLabel = groupLabel,
+                indexInGroup = indexInGroup,
+                isLeapNote = isLeapNote
+            )
+        }
+
+        if (density == DisplayDensity.CONTINUOUS) {
+            return SegmentBuildResult(emptyList(), 0, 0)
+        }
+
+        return when (scope) {
+            TimeScope.TODAY -> {
+                // 24 hours
+                val list = ArrayList<TimeSegment>(24)
+                for (h in 0 until 24) {
+                    val startMs = startOfHourMillis(today, h, timeZone)
+                    val endMs = if (h == 23) scopeEndMillis else startOfHourMillis(today, h + 1, timeZone)
+                    val endHourLabel = if (h == 23) "24:00" else "%02d:00".format(h + 1)
+                    list += makeSegment(
+                        index = h,
+                        label = "%02d 時".format(h),
+                        shortLabel = "%02d".format(h),
+                        rangeText = "${today.formatMonthDay()} %02d:00 – $endHourLabel".format(h),
+                        startMs = startMs,
+                        endMs = endMs,
+                        groupIndex = 0,
+                        indexInGroup = h
+                    )
+                }
+                SegmentBuildResult(list, groupCount = 1, maxColumns = 6)
+            }
+
+            TimeScope.WEEK -> when (density) {
+                DisplayDensity.DAY -> {
+                    val list = ArrayList<TimeSegment>(7)
+                    for (d in 0 until 7) {
+                        val date = addDays(scopeStartDate, d.toLong())
+                        val next = addDays(date, 1)
+                        val startMs = startOfDayMillis(date, timeZone)
+                        val endMs = startOfDayMillis(next, timeZone)
+                        list += makeSegment(
+                            index = d,
+                            label = "${WEEKDAY_NAMES_CN[d]} · ${date.formatShortCn()}",
+                            shortLabel = WEEKDAY_NAMES_CN[d],
+                            rangeText = "${date.formatSlash()} 00:00 – 24:00",
+                            startMs = startMs,
+                            endMs = endMs,
+                            groupIndex = 0,
+                            indexInGroup = d
+                        )
+                    }
+                    SegmentBuildResult(list, groupCount = 1, maxColumns = 7)
+                }
+                DisplayDensity.HOUR -> {
+                    val list = ArrayList<TimeSegment>(168)
+                    var idx = 0
+                    for (d in 0 until 7) {
+                        val date = addDays(scopeStartDate, d.toLong())
+                        val nextDate = addDays(date, 1)
+                        val nextDayStart = startOfDayMillis(nextDate, timeZone)
+                        for (h in 0 until 24) {
+                            val startMs = startOfHourMillis(date, h, timeZone)
+                            val endMs = if (h == 23) nextDayStart else startOfHourMillis(date, h + 1, timeZone)
+                            val endStr = if (h == 23) "24:00" else "%02d:00".format(h + 1)
+                            list += makeSegment(
+                                index = idx++,
+                                label = "${WEEKDAY_NAMES_CN[d]} %02d:00".format(h),
+                                shortLabel = "%02d".format(h),
+                                rangeText = "${date.formatSlash()} %02d:00 – $endStr".format(h),
+                                startMs = startMs,
+                                endMs = endMs,
+                                groupIndex = d,
+                                groupLabel = WEEKDAY_NAMES_CN[d].removePrefix("週"),
+                                indexInGroup = h
+                            )
+                        }
+                    }
+                    SegmentBuildResult(list, groupCount = 7, maxColumns = 24)
+                }
+                else -> SegmentBuildResult(emptyList())
+            }
+
+            TimeScope.MONTH -> when (density) {
+                DisplayDensity.WEEK -> {
+                    val list = ArrayList<TimeSegment>(6)
+                    var cursor = scopeStartDate
+                    var w = 1
+                    while (cursor < scopeEndDateExclusive) {
+                        val dow = dayOfWeekMon1(cursor)
+                        val daysToSunday = 7 - dow
+                        val rawEndExclusive = addDays(cursor, (daysToSunday + 1).toLong())
+                        val endExclusive = if (rawEndExclusive > scopeEndDateExclusive) scopeEndDateExclusive else rawEndExclusive
+                        val endInclusive = addDays(endExclusive, -1)
+                        val startMs = startOfDayMillis(cursor, timeZone)
+                        val endMs = startOfDayMillis(endExclusive, timeZone)
+                        list += makeSegment(
+                            index = w - 1,
+                            label = "本月第 $w 週",
+                            shortLabel = "W$w",
+                            rangeText = "${cursor.formatSlash()} – ${endInclusive.formatSlash()}",
+                            startMs = startMs,
+                            endMs = endMs
+                        )
+                        cursor = endExclusive
+                        w++
+                    }
+                    SegmentBuildResult(list, groupCount = 1, maxColumns = list.size)
+                }
+                DisplayDensity.DAY -> {
+                    val days = daysInMonth(today.year, today.month)
+                    val list = ArrayList<TimeSegment>(days)
+                    for (d in 1..days) {
+                        val date = SimpleDate(today.year, today.month, d)
+                        val next = addDays(date, 1)
+                        val dowName = WEEKDAY_NAMES_CN[dayOfWeekMon1(date) - 1]
+                        list += makeSegment(
+                            index = d - 1,
+                            label = "${today.month}月${d}日 ($dowName)",
+                            shortLabel = "$d",
+                            rangeText = "${date.formatSlash()} 00:00 – 24:00",
+                            startMs = startOfDayMillis(date, timeZone),
+                            endMs = startOfDayMillis(next, timeZone)
+                        )
+                    }
+                    SegmentBuildResult(list, groupCount = 1, maxColumns = 7)
+                }
+                else -> SegmentBuildResult(emptyList())
+            }
+
+            TimeScope.QUARTER -> when (density) {
+                DisplayDensity.MONTH -> {
+                    val list = ArrayList<TimeSegment>(3)
+                    val startMonth = scopeStartDate.month
+                    for (i in 0 until 3) {
+                        val m = startMonth + i
+                        val days = daysInMonth(today.year, m)
+                        val first = SimpleDate(today.year, m, 1)
+                        val last = SimpleDate(today.year, m, days)
+                        val next = addDays(last, 1)
+                        list += makeSegment(
+                            index = i,
+                            label = "${MONTH_NAMES_CN[m - 1]} ($days 天)",
+                            shortLabel = "${m}月",
+                            rangeText = "${first.formatSlash()} – ${last.formatSlash()}",
+                            startMs = startOfDayMillis(first, timeZone),
+                            endMs = startOfDayMillis(next, timeZone),
+                            isLeapNote = m == 2 && isLeapYear(today.year)
+                        )
+                    }
+                    SegmentBuildResult(list, groupCount = 1, maxColumns = 3)
+                }
+                DisplayDensity.WEEK -> {
+                    val list = ArrayList<TimeSegment>(14)
+                    var cursor = scopeStartDate
+                    var w = 1
+                    while (cursor < scopeEndDateExclusive) {
+                        val dow = dayOfWeekMon1(cursor)
+                        val rawEndExclusive = addDays(cursor, (8 - dow).toLong())
+                        val endExclusive = if (rawEndExclusive > scopeEndDateExclusive) scopeEndDateExclusive else rawEndExclusive
+                        val endInclusive = addDays(endExclusive, -1)
+                        list += makeSegment(
+                            index = w - 1,
+                            label = "本季第 $w 週",
+                            shortLabel = "W$w",
+                            rangeText = "${cursor.formatSlash()} – ${endInclusive.formatSlash()}",
+                            startMs = startOfDayMillis(cursor, timeZone),
+                            endMs = startOfDayMillis(endExclusive, timeZone)
+                        )
+                        cursor = endExclusive
+                        w++
+                    }
+                    SegmentBuildResult(list, groupCount = 1, maxColumns = 7)
+                }
+                DisplayDensity.DAY -> {
+                    val list = ArrayList<TimeSegment>(92)
+                    val startMonth = scopeStartDate.month
+                    var idx = 0
+                    for (i in 0 until 3) {
+                        val m = startMonth + i
+                        val days = daysInMonth(today.year, m)
+                        for (d in 1..days) {
+                            val date = SimpleDate(today.year, m, d)
+                            val next = addDays(date, 1)
+                            val dowName = WEEKDAY_NAMES_CN[dayOfWeekMon1(date) - 1]
+                            list += makeSegment(
+                                index = idx++,
+                                label = "${m}月${d}日 ($dowName)",
+                                shortLabel = "$d",
+                                rangeText = "${date.formatSlash()} 00:00 – 24:00",
+                                startMs = startOfDayMillis(date, timeZone),
+                                endMs = startOfDayMillis(next, timeZone),
+                                groupIndex = i,
+                                groupLabel = "${m}月",
+                                indexInGroup = d - 1
+                            )
+                        }
+                    }
+                    SegmentBuildResult(list, groupCount = 3, maxColumns = 31)
+                }
+                else -> SegmentBuildResult(emptyList())
+            }
+
+            TimeScope.YEAR -> when (density) {
+                DisplayDensity.QUARTER -> {
+                    val list = ArrayList<TimeSegment>(4)
+                    for (q in 0 until 4) {
+                        val startM = q * 3 + 1
+                        val endM = startM + 2
+                        val first = SimpleDate(today.year, startM, 1)
+                        val last = SimpleDate(today.year, endM, daysInMonth(today.year, endM))
+                        val next = addDays(last, 1)
+                        val days = (toEpochDay(next.year, next.month, next.day) - toEpochDay(first.year, first.month, first.day)).toInt()
+                        list += makeSegment(
+                            index = q,
+                            label = "第 ${q + 1} 季 ($days 天)",
+                            shortLabel = "Q${q + 1}",
+                            rangeText = "${first.formatSlash()} – ${last.formatSlash()}",
+                            startMs = startOfDayMillis(first, timeZone),
+                            endMs = startOfDayMillis(next, timeZone)
+                        )
+                    }
+                    SegmentBuildResult(list, groupCount = 1, maxColumns = 4)
+                }
+                DisplayDensity.MONTH -> {
+                    val list = ArrayList<TimeSegment>(12)
+                    for (m in 1..12) {
+                        val days = daysInMonth(today.year, m)
+                        val first = SimpleDate(today.year, m, 1)
+                        val last = SimpleDate(today.year, m, days)
+                        val next = addDays(last, 1)
+                        list += makeSegment(
+                            index = m - 1,
+                            label = "${MONTH_NAMES_CN[m - 1]} ($days 天)",
+                            shortLabel = "${m}月",
+                            rangeText = "${first.formatSlash()} – ${last.formatSlash()}",
+                            startMs = startOfDayMillis(first, timeZone),
+                            endMs = startOfDayMillis(next, timeZone),
+                            isLeapNote = m == 2 && isLeapYear(today.year)
+                        )
+                    }
+                    SegmentBuildResult(list, groupCount = 1, maxColumns = 4)
+                }
+                DisplayDensity.WEEK -> {
+                    // Real ISO-8601 Monday-start weeks: strictly 52 or 53 weeks per year!
+                    val weekCount = isoWeeksInYear(today.year)
+                    val w1Start = isoWeek1Start(today.year)
+                    val list = ArrayList<TimeSegment>(weekCount)
+                    for (w in 0 until weekCount) {
+                        val startDate = addDays(w1Start, (w * 7).toLong())
+                        val endExclusive = addDays(startDate, 7)
+                        val endInclusive = addDays(startDate, 6)
+                        list += makeSegment(
+                            index = w,
+                            label = "${today.year} 第 ${w + 1} 週",
+                            shortLabel = "W${w + 1}",
+                            rangeText = "${startDate.formatSlash()} – ${endInclusive.formatSlash()}",
+                            startMs = startOfDayMillis(startDate, timeZone),
+                            endMs = startOfDayMillis(endExclusive, timeZone)
+                        )
+                    }
+                    SegmentBuildResult(list, groupCount = 1, maxColumns = 13)
+                }
+                DisplayDensity.DAY -> {
+                    // Grouped into 12 month rows so Feb 28/29 and 30/31 day lengths stand out clearly.
+                    val list = ArrayList<TimeSegment>(daysInYear(today.year))
+                    var idx = 0
+                    for (m in 1..12) {
+                        val days = daysInMonth(today.year, m)
+                        for (d in 1..days) {
+                            val date = SimpleDate(today.year, m, d)
+                            val next = addDays(date, 1)
+                            val dowName = WEEKDAY_NAMES_CN[dayOfWeekMon1(date) - 1]
+                            list += makeSegment(
+                                index = idx++,
+                                label = "${m}月${d}日 ($dowName)",
+                                shortLabel = "$m/$d",
+                                rangeText = "${date.formatSlash()} 00:00 – 24:00",
+                                startMs = startOfDayMillis(date, timeZone),
+                                endMs = startOfDayMillis(next, timeZone),
+                                groupIndex = m - 1,
+                                groupLabel = "${m}",
+                                indexInGroup = d - 1,
+                                isLeapNote = m == 2 && d == 29
+                            )
+                        }
+                    }
+                    SegmentBuildResult(list, groupCount = 12, maxColumns = 31)
+                }
+                else -> SegmentBuildResult(emptyList())
+            }
+
+            TimeScope.LIFE -> {
+                val birth = lifeConfig.birthDate
+                val expectancy = lifeConfig.clampedExpectancy
+                when (density) {
+                    DisplayDensity.YEAR -> {
+                        val list = ArrayList<TimeSegment>(expectancy)
+                        for (age in 0 until expectancy) {
+                            val start = addMonthsClamped(birth, age * 12)
+                            val endExclusive = addMonthsClamped(birth, (age + 1) * 12)
+                            val endInclusive = addDays(endExclusive, -1)
+                            list += makeSegment(
+                                index = age,
+                                label = "$age 歲 (${start.year})",
+                                shortLabel = "$age",
+                                rangeText = "${start.formatSlash()} – ${endInclusive.formatSlash()}",
+                                startMs = startOfDayMillis(start, timeZone),
+                                endMs = startOfDayMillis(endExclusive, timeZone),
+                                groupIndex = age / 10,
+                                indexInGroup = age % 10
+                            )
+                        }
+                        SegmentBuildResult(list, groupCount = (expectancy + 9) / 10, maxColumns = 10)
+                    }
+                    DisplayDensity.QUARTER -> {
+                        val total = expectancy * 4
+                        val list = ArrayList<TimeSegment>(total)
+                        var idx = 0
+                        for (age in 0 until expectancy) {
+                            for (q in 0 until 4) {
+                                val start = addMonthsClamped(birth, age * 12 + q * 3)
+                                val endExclusive = addMonthsClamped(birth, age * 12 + (q + 1) * 3)
+                                val endInclusive = addDays(endExclusive, -1)
+                                list += makeSegment(
+                                    index = idx++,
+                                    label = "$age 歲 · 第 ${q + 1} 季",
+                                    shortLabel = "Q${q + 1}",
+                                    rangeText = "${start.formatSlash()} – ${endInclusive.formatSlash()}",
+                                    startMs = startOfDayMillis(start, timeZone),
+                                    endMs = startOfDayMillis(endExclusive, timeZone),
+                                    groupIndex = age,
+                                    groupLabel = if (age % 10 == 0) "$age" else "",
+                                    indexInGroup = q
+                                )
+                            }
+                        }
+                        SegmentBuildResult(list, groupCount = expectancy, maxColumns = 4)
+                    }
+                    DisplayDensity.MONTH -> {
+                        val total = expectancy * 12
+                        val list = ArrayList<TimeSegment>(total)
+                        var idx = 0
+                        for (age in 0 until expectancy) {
+                            for (m in 0 until 12) {
+                                val start = addMonthsClamped(birth, age * 12 + m)
+                                val endExclusive = addMonthsClamped(birth, age * 12 + m + 1)
+                                val endInclusive = addDays(endExclusive, -1)
+                                list += makeSegment(
+                                    index = idx++,
+                                    label = "$age 歲 · ${start.year}年${start.month}月",
+                                    shortLabel = "${start.month}月",
+                                    rangeText = "${start.formatSlash()} – ${endInclusive.formatSlash()}",
+                                    startMs = startOfDayMillis(start, timeZone),
+                                    endMs = startOfDayMillis(endExclusive, timeZone),
+                                    groupIndex = age,
+                                    groupLabel = if (age % 10 == 0) "$age" else "",
+                                    indexInGroup = m
+                                )
+                            }
+                        }
+                        SegmentBuildResult(list, groupCount = expectancy, maxColumns = 12)
+                    }
+                    DisplayDensity.WEEK -> {
+                        // 52 weeks per life year row for crisp, fluid 4,000+ cell rendering.
+                        // Final week in each life year absorbs the 1-2 remainder days cleanly.
+                        val total = expectancy * 52
+                        val list = ArrayList<TimeSegment>(total)
+                        var idx = 0
+                        for (age in 0 until expectancy) {
+                            val yearStart = addMonthsClamped(birth, age * 12)
+                            val yearEndExclusive = addMonthsClamped(birth, (age + 1) * 12)
+                            for (w in 0 until 52) {
+                                val start = addDays(yearStart, (w * 7).toLong())
+                                val endExclusive = if (w == 51) yearEndExclusive else addDays(start, 7)
+                                val endInclusive = addDays(endExclusive, -1)
+                                list += makeSegment(
+                                    index = idx++,
+                                    label = "$age 歲 · 第 ${w + 1} 週",
+                                    shortLabel = "W${w + 1}",
+                                    rangeText = "${start.formatSlash()} – ${endInclusive.formatSlash()}",
+                                    startMs = startOfDayMillis(start, timeZone),
+                                    endMs = startOfDayMillis(endExclusive, timeZone),
+                                    groupIndex = age,
+                                    groupLabel = if (age % 10 == 0) "$age" else "",
+                                    indexInGroup = w
+                                )
+                            }
+                        }
+                        SegmentBuildResult(list, groupCount = expectancy, maxColumns = 52)
+                    }
+                    else -> SegmentBuildResult(emptyList())
+                }
+            }
+        }
+    }
+
+    private fun buildPositionLabel(
+        scope: TimeScope,
+        density: DisplayDensity,
+        today: SimpleDate,
+        hour: Int,
+        minute: Int,
+        lifeConfig: LifeConfig,
+        currentSegment: TimeSegment?,
+        totalUnits: Int
+    ): String {
+        if (currentSegment != null && density != DisplayDensity.CONTINUOUS) {
+            return "${currentSegment.shortLabel} · ${currentSegment.index + 1}/$totalUnits"
+        }
+        return when (scope) {
+            TimeScope.TODAY -> "%02d:%02d".format(hour, minute)
+            TimeScope.WEEK -> "${WEEKDAY_NAMES_CN[dayOfWeekMon1(today) - 1]} · ${today.formatMonthDay()}"
+            TimeScope.MONTH -> "${today.month}月${today.day}日"
+            TimeScope.QUARTER -> "Q${(today.month - 1) / 3 + 1} · ${today.month}月${today.day}日"
+            TimeScope.YEAR -> "${today.year} · ${today.month}月${today.day}日"
+            TimeScope.LIFE -> {
+                val age = computeExactAgeYears(lifeConfig.birthDate, today)
+                "$age / ${lifeConfig.clampedExpectancy} 歲"
+            }
+        }
+    }
+
+    fun computeExactAgeYears(birth: SimpleDate, today: SimpleDate): Int {
+        if (today < birth) return 0
+        var years = today.year - birth.year
+        val hadBirthday = today.month > birth.month ||
+            (today.month == birth.month && today.day >= birth.day)
+        if (!hadBirthday) years--
+        return years.coerceAtLeast(0)
+    }
+
+    fun formatDuration(millis: Long, scope: TimeScope): String {
+        val totalSeconds = (millis / 1000L).coerceAtLeast(0L)
+        val seconds = totalSeconds % 60
+        val totalMinutes = totalSeconds / 60
+        val minutes = totalMinutes % 60
+        val totalHours = totalMinutes / 60
+        val hours = totalHours % 24
+        val days = totalHours / 24
+
+        return when (scope) {
+            TimeScope.TODAY -> "%02d:%02d:%02d".format(totalHours, minutes, seconds)
+            TimeScope.LIFE -> {
+                val years = days / 365.2425
+                val wholeYears = floor(years).toLong()
+                val remDays = (days - wholeYears * 365.2425).toLong().coerceAtLeast(0L)
+                "${wholeYears}年 ${remDays}天 %02d:%02d".format(hours, minutes)
+            }
+            TimeScope.WEEK -> {
+                if (days > 0) "${days}天 %02d:%02d:%02d".format(hours, minutes, seconds)
+                else "%02d:%02d:%02d".format(hours, minutes, seconds)
+            }
+            else -> "${days}天 %02d:%02d:%02d".format(hours, minutes, seconds)
+        }
+    }
+
+    fun formatCompactRemaining(millis: Long, scope: TimeScope): String {
+        val totalSeconds = (millis / 1000L).coerceAtLeast(0L)
+        val seconds = totalSeconds % 60
+        val totalMinutes = totalSeconds / 60
+        val minutes = totalMinutes % 60
+        val totalHours = totalMinutes / 60
+        val hours = totalHours % 24
+        val days = totalHours / 24
+
+        return when (scope) {
+            TimeScope.TODAY -> "剩餘 %02d:%02d:%02d".format(totalHours, minutes, seconds)
+            TimeScope.LIFE -> {
+                val years = floor(days / 365.2425).toLong()
+                val remDays = (days - years * 365.2425).toLong().coerceAtLeast(0L)
+                "剩餘 ${years}年 ${remDays}天"
+            }
+            else -> if (days > 0) "剩餘 ${days}天 %02d時".format(hours)
+            else "剩餘 %02d時 %02d分".format(hours, minutes)
+        }
+    }
+
+    fun formatPercent(progress: Double, decimals: Int = 2): String {
+        val pct = (progress * 100.0).coerceIn(0.0, 100.0)
+        return "%.${decimals}f%%".format(pct)
+    }
+
+    private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+}

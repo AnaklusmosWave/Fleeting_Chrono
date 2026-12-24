@@ -1,0 +1,109 @@
+package com.example.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.DisplayDensity
+import com.example.model.LifeConfig
+import com.example.model.SimpleDate
+import com.example.model.ThemeMode
+import com.example.model.TimePreferences
+import com.example.model.TimeScope
+import com.example.model.ViewCombinationRules
+import com.example.model.VisualizationMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.timePreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "suishi_preferences"
+)
+
+class PreferencesRepository(private val context: Context) {
+
+    private object Keys {
+        val MODE = stringPreferencesKey("visualization_mode")
+        val SCOPE = stringPreferencesKey("time_scope")
+        val DENSITY = stringPreferencesKey("display_density")
+        val THEME = stringPreferencesKey("theme_mode")
+        val BIRTH_YEAR = intPreferencesKey("birth_year")
+        val BIRTH_MONTH = intPreferencesKey("birth_month")
+        val BIRTH_DAY = intPreferencesKey("birth_day")
+        val EXPECTANCY = intPreferencesKey("life_expectancy")
+    }
+
+    val preferencesFlow: Flow<TimePreferences> = context.timePreferencesDataStore.data.map { prefs ->
+        val mode = prefs[Keys.MODE]?.let { name ->
+            runCatching { VisualizationMode.valueOf(name) }.getOrNull()
+        } ?: VisualizationMode.RING
+
+        val scope = prefs[Keys.SCOPE]?.let { name ->
+            runCatching { TimeScope.valueOf(name) }.getOrNull()
+        } ?: TimeScope.YEAR
+
+        val rawDensity = prefs[Keys.DENSITY]?.let { name ->
+            runCatching { DisplayDensity.valueOf(name) }.getOrNull()
+        } ?: DisplayDensity.CONTINUOUS
+
+        val resolvedDensity = ViewCombinationRules.resolveDensity(scope, mode, rawDensity)
+
+        val themeMode = prefs[Keys.THEME]?.let { name ->
+            runCatching { ThemeMode.valueOf(name) }.getOrNull()
+        } ?: ThemeMode.SYSTEM
+
+        val birthYear = (prefs[Keys.BIRTH_YEAR] ?: 1995).coerceIn(1900, 2100)
+        val birthMonth = (prefs[Keys.BIRTH_MONTH] ?: 6).coerceIn(1, 12)
+        val birthDay = (prefs[Keys.BIRTH_DAY] ?: 15).coerceIn(1, 31)
+        val expectancy = (prefs[Keys.EXPECTANCY] ?: 82)
+            .coerceIn(LifeConfig.MIN_EXPECTANCY, LifeConfig.MAX_EXPECTANCY)
+
+        TimePreferences(
+            mode = mode,
+            scope = scope,
+            density = resolvedDensity,
+            themeMode = themeMode,
+            lifeConfig = LifeConfig(
+                birthDate = SimpleDate(birthYear, birthMonth, birthDay),
+                expectancyYears = expectancy
+            )
+        )
+    }
+
+    suspend fun saveModeAndDensity(mode: VisualizationMode, density: DisplayDensity) {
+        context.timePreferencesDataStore.edit { prefs ->
+            prefs[Keys.MODE] = mode.name
+            prefs[Keys.DENSITY] = density.name
+        }
+    }
+
+    suspend fun saveScopeAndDensity(scope: TimeScope, density: DisplayDensity) {
+        context.timePreferencesDataStore.edit { prefs ->
+            prefs[Keys.SCOPE] = scope.name
+            prefs[Keys.DENSITY] = density.name
+        }
+    }
+
+    suspend fun saveDensity(density: DisplayDensity) {
+        context.timePreferencesDataStore.edit { prefs ->
+            prefs[Keys.DENSITY] = density.name
+        }
+    }
+
+    suspend fun saveThemeMode(themeMode: ThemeMode) {
+        context.timePreferencesDataStore.edit { prefs ->
+            prefs[Keys.THEME] = themeMode.name
+        }
+    }
+
+    suspend fun saveLifeConfig(lifeConfig: LifeConfig) {
+        context.timePreferencesDataStore.edit { prefs ->
+            prefs[Keys.BIRTH_YEAR] = lifeConfig.birthDate.year
+            prefs[Keys.BIRTH_MONTH] = lifeConfig.birthDate.month
+            prefs[Keys.BIRTH_DAY] = lifeConfig.birthDate.day
+            prefs[Keys.EXPECTANCY] = lifeConfig.clampedExpectancy
+        }
+    }
+}

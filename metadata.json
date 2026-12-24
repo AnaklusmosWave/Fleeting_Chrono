@@ -1,0 +1,6 @@
+{
+  "name": "歲時",
+  "description": "靜謐克制的時間流逝視覺化工具，結合圓環、沙漏與結構化小方格三種視圖，依真實曆法即時呈現本日、本週、本月、本季、本年與人生進度。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

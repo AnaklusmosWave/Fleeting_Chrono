@@ -1,0 +1,45 @@
+<resources>
+    <string name="app_name">歲時</string>
+    <string name="mode_ring">圓環</string>
+    <string name="mode_hourglass">沙漏</string>
+    <string name="mode_grid">小方格</string>
+
+    <string name="scope_today">本日</string>
+    <string name="scope_week">本週</string>
+    <string name="scope_month">本月</string>
+    <string name="scope_quarter">本季</string>
+    <string name="scope_year">本年</string>
+    <string name="scope_life">人生</string>
+
+    <string name="density_label">顯示密度</string>
+    <string name="density_continuous">連續</string>
+    <string name="density_hour">時</string>
+    <string name="density_day">日</string>
+    <string name="density_week">週</string>
+    <string name="density_month">月</string>
+    <string name="density_quarter">季</string>
+    <string name="density_year">年</string>
+
+    <string name="label_elapsed">經過時間</string>
+    <string name="label_remaining">剩餘時間</string>
+    <string name="label_progress">已過進度</string>
+    <string name="label_visualization">視覺化方式</string>
+    <string name="label_scope">時間範圍</string>
+
+    <string name="status_past">已度過</string>
+    <string name="status_current">進行中</string>
+    <string name="status_future">尚未到來</string>
+
+    <string name="life_settings_title">人生時間設定</string>
+    <string name="life_birth_date">出生日期</string>
+    <string name="life_expectancy">預期壽命</string>
+    <string name="life_expectancy_unit">歲</string>
+    <string name="life_save">儲存設定</string>
+    <string name="life_cancel">取消</string>
+    <string name="life_adjust_hint">設定將儲存在本機，用於計算人生範圍的真實進度。</string>
+    <string name="inspector_hint">輕觸或滑動視覺區段，查看起迄時間與進度</string>
+    <string name="cd_toggle_theme">切換淺色或深色主題</string>
+    <string name="cd_life_settings">調整出生日期與預期壽命</string>
+    <string name="cd_toggle_controls">展開或收合檢視控制列</string>
+    <string name="cd_visualization_canvas">時間流逝視覺化畫布</string>
+</resources>
