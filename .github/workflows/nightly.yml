@@ -60,16 +60,26 @@ jobs:
           fi
 
       # 使用固定個人 JKS（請在 GitHub Secrets 設定 KEYSTORE_BASE64 / STORE_PASSWORD / KEY_PASSWORD）
-      # 注意：app/build.gradle.kts 中 keyAlias 固定為 "upload"
+      # 若你的 JKS alias 不是 "upload"（例如 my-key-alias），可選填 KEY_ALIAS Secret；
+      # workflow 會只針對暫存副本調整別名，不會更動你原本的金鑰或 app/build.gradle.kts。
       - name: Decode Release JKS and build Release APK
         if: steps.signing.outputs.mode == 'release'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
         run: |
           printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > "$KEYSTORE_PATH"
+          if [ -n "$KEY_ALIAS" ] && [ "$KEY_ALIAS" != "upload" ]; then
+            keytool -changealias \
+              -keystore "$KEYSTORE_PATH" \
+              -storepass "$STORE_PASSWORD" \
+              -alias "$KEY_ALIAS" \
+              -keypass "$KEY_PASSWORD" \
+              -destalias upload
+          fi
           ./gradlew :app:assembleRelease --no-daemon
 
       - name: Clean up temporary JKS
