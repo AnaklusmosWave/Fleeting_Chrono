@@ -12,7 +12,7 @@ on:
   #     - main
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-apk:
@@ -125,3 +125,35 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
           if-no-files-found: error
+
+      - name: Publish APK to GitHub Release (nightly)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_MODE: ${{ steps.signing.outputs.mode }}
+        run: |
+          if [ "$BUILD_MODE" = "release" ]; then
+            SRC_APK="app/build/outputs/apk/release/app-release.apk"
+            ASSET_NAME="suishi-release.apk"
+          else
+            SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
+            ASSET_NAME="suishi-debug.apk"
+          fi
+
+          cp "$SRC_APK" "$ASSET_NAME"
+          BUILD_TIME="$(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M UTC+8')"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          NOTES="自動建置於 ${BUILD_TIME}（模式：${BUILD_MODE}，commit：\`${SHORT_SHA}\`）"
+
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release upload nightly "$ASSET_NAME" --clobber
+            gh release edit nightly \
+              --target "$GITHUB_SHA" \
+              --title "Nightly Build (${BUILD_TIME})" \
+              --notes "$NOTES"
+          else
+            gh release create nightly "$ASSET_NAME" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "Nightly Build (${BUILD_TIME})" \
+              --notes "$NOTES"
+          fi
