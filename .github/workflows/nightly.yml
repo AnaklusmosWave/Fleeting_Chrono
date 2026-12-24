@@ -1,48 +1,66 @@
 name: Nightly Android APK
 
 on:
+  push:
+    branches: [main]
   schedule:
-    # 每天 02:00 (UTC+8，即 UTC 18:00) 自動建置
-    - cron: '0 18 * * *'
-  # 也可以在 GitHub Actions 頁面手動點擊觸發
+    - cron: "0 0 1 * *"
+      timezone: "Asia/Taipei"
   workflow_dispatch:
-  # 若希望每次 push 到 main 也自動建置，可取消下面註解：
-  # push:
-  #   branches:
-  #     - main
+
+concurrency:
+  group: nightly-apk
+  cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
-  build-apk:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+  android:
+    name: Build and publish FleetingChrono APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
+      # 本專案工具鏈與 Robolectric (SDK 36) 實測環境為 JDK 21
       - name: Set up JDK 21
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: "21"
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Accept Android SDK licenses
+      - name: Set up Android SDK
         run: |
-          if [ -n "$ANDROID_HOME" ] && [ -d "$ANDROID_HOME/cmdline-tools" ]; then
-            yes | "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null 2>&1 || true
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          MGR="$(find "$SDK/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n1 || true)"
+          if [ -z "$MGR" ]; then
+            echo "::error::Android SDK sdkmanager was not found"
+            exit 1
           fi
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          yes | "$MGR" --licenses > /dev/null 2>&1 || true
+          "$MGR" --install "platform-tools" "platforms;android-37.0" || "$MGR" --install "platform-tools" "platforms;android-37" || true
 
-      - name: Make gradlew executable
-        run: chmod +x gradlew
+      - name: Cache Gradle
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
 
-      - name: Run unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+      - name: Test and lint
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:lintDebug
 
       - name: Check signing secrets
         id: signing
@@ -51,47 +69,65 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$STORE_PASSWORD" ] && [ -n "$KEY_PASSWORD" ]; then
+          set -euo pipefail
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${STORE_PASSWORD:-}" ] && [ -n "${KEY_PASSWORD:-}" ]; then
             echo "mode=release" >> "$GITHUB_OUTPUT"
             echo "Release signing secrets detected. Building signed Release APK."
           else
             echo "mode=debug" >> "$GITHUB_OUTPUT"
-            echo "Release signing secrets not set. Falling back to Debug APK."
+            echo "::warning::Release signing secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are incomplete. Falling back to Debug APK."
           fi
 
-      # 使用固定個人 JKS（請在 GitHub Secrets 設定 KEYSTORE_BASE64 / STORE_PASSWORD / KEY_PASSWORD）
-      # 若你的 JKS alias 不是 "upload"（例如 my-key-alias），可選填 KEY_ALIAS Secret；
-      # workflow 會只針對暫存副本調整別名，不會更動你原本的金鑰或 app/build.gradle.kts。
-      - name: Decode Release JKS and build Release APK
+      # 使用固定個人 JKS（放於 $RUNNER_TEMP 並設 chmod 600，不留在 workspace）
+      # 對應 app/build.gradle.kts：KEYSTORE_PATH / STORE_PASSWORD / KEY_PASSWORD，且 keyAlias 固定為 "upload"
+      # 若設定 KEY_ALIAS（例如 my-key-alias），會僅對暫存副本調整別名，不動原本金鑰或 build.gradle.kts
+      - name: Decode release keystore
         if: steps.signing.outputs.mode == 'release'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
         run: |
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 -d > "$KEYSTORE_PATH"
-          if [ -n "$KEY_ALIAS" ] && [ "$KEY_ALIAS" != "upload" ]; then
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/signing"
+          JKS_PATH="$RUNNER_TEMP/signing/release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$JKS_PATH"
+          if [ ! -s "$JKS_PATH" ]; then
+            echo "::error::The decoded release keystore is empty"
+            exit 1
+          fi
+          chmod 600 "$JKS_PATH"
+          if [ -n "${KEY_ALIAS:-}" ] && [ "$KEY_ALIAS" != "upload" ]; then
             keytool -changealias \
-              -keystore "$KEYSTORE_PATH" \
+              -keystore "$JKS_PATH" \
               -storepass "$STORE_PASSWORD" \
               -alias "$KEY_ALIAS" \
               -keypass "$KEY_PASSWORD" \
               -destalias upload
           fi
-          ./gradlew :app:assembleRelease --no-daemon
+          echo "KEYSTORE_PATH=$JKS_PATH" >> "$GITHUB_ENV"
 
-      - name: Clean up temporary JKS
+      - name: Build signed release APK
+        if: steps.signing.outputs.mode == 'release'
+        env:
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:assembleRelease
+
+      - name: Clean up temporary release keystore
         if: always() && steps.signing.outputs.mode == 'release'
-        run: rm -f "$GITHUB_WORKSPACE/my-upload-key.jks"
+        run: rm -rf "$RUNNER_TEMP/signing"
 
-      # 若尚未設定 Release Secrets，則自動改用 debug.keystore 建置（密碼與別名皆為標準 Android debug 值）
+      # 若尚未設定 Release Secrets，則自動改用 debug.keystore（標準 Android debug 憑證）
       - name: Prepare debug.keystore (fallback)
         if: steps.signing.outputs.mode == 'debug'
         run: |
+          set -euo pipefail
           if [ -f debug.keystore.base64 ]; then
-            tr -d '\r\n' < debug.keystore.base64 | base64 -d > debug.keystore
+            tr -d '\r\n' < debug.keystore.base64 | base64 --decode > debug.keystore
           elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -v \
               -keystore debug.keystore \
@@ -104,56 +140,61 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Build Debug APK (fallback)
+      - name: Build debug APK (fallback)
         if: steps.signing.outputs.mode == 'debug'
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:assembleDebug
 
-      - name: Upload Release APK artifact
-        if: steps.signing.outputs.mode == 'release'
-        uses: actions/upload-artifact@v4
+      - name: Verify and prepare APK artifact
+        id: artifact
+        env:
+          BUILD_MODE: ${{ steps.signing.outputs.mode }}
+        run: |
+          set -euo pipefail
+          if [ "$BUILD_MODE" = "release" ]; then
+            SRC_APK="app/build/outputs/apk/release/app-release.apk"
+            ASSET_NAME="FleetingChrono-release.apk"
+          else
+            SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
+            ASSET_NAME="FleetingChrono-debug.apk"
+          fi
+
+          [ -s "$SRC_APK" ] || { echo "::error::APK was not generated at $SRC_APK"; exit 1; }
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n1 || true)"
+          [ -n "$signer" ] || { echo "::error::Android apksigner was not found"; exit 1; }
+          "$signer" verify "$SRC_APK"
+
+          cp "$SRC_APK" "$ASSET_NAME"
+          sha256sum "$ASSET_NAME" > "${ASSET_NAME}.sha256"
+          echo "asset_name=$ASSET_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: suishi-release-apk
-          path: app/build/outputs/apk/release/app-release.apk
-          retention-days: 14
+          name: FleetingChrono-${{ steps.signing.outputs.mode }}-${{ github.run_number }}
+          path: |
+            ${{ steps.artifact.outputs.asset_name }}
+            ${{ steps.artifact.outputs.asset_name }}.sha256
           if-no-files-found: error
+          retention-days: 30
 
-      - name: Upload Debug APK artifact
-        if: steps.signing.outputs.mode == 'debug'
-        uses: actions/upload-artifact@v4
-        with:
-          name: suishi-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 14
-          if-no-files-found: error
-
-      - name: Publish APK to GitHub Release (nightly)
+      - name: Publish nightly release
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_MODE: ${{ steps.signing.outputs.mode }}
+          ASSET_NAME: ${{ steps.artifact.outputs.asset_name }}
         run: |
-          if [ "$BUILD_MODE" = "release" ]; then
-            SRC_APK="app/build/outputs/apk/release/app-release.apk"
-            ASSET_NAME="suishi-release.apk"
-          else
-            SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
-            ASSET_NAME="suishi-debug.apk"
-          fi
-
-          cp "$SRC_APK" "$ASSET_NAME"
+          set -euo pipefail
+          TAG="nightly"
           BUILD_TIME="$(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M UTC+8')"
           SHORT_SHA="${GITHUB_SHA::7}"
-          NOTES="自動建置於 ${BUILD_TIME}（模式：${BUILD_MODE}，commit：\`${SHORT_SHA}\`）"
+          TITLE="Nightly Build (#${{ github.run_number }})"
+          NOTES="自動建置於 ${BUILD_TIME}（模式：${BUILD_MODE}，分支：\`${{ github.ref_name }}\`，commit：\`${SHORT_SHA}\`）。"
 
-          if gh release view nightly >/dev/null 2>&1; then
-            gh release upload nightly "$ASSET_NAME" --clobber
-            gh release edit nightly \
-              --target "$GITHUB_SHA" \
-              --title "Nightly Build (${BUILD_TIME})" \
-              --notes "$NOTES"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET_NAME" "${ASSET_NAME}.sha256" --clobber
+            gh release edit "$TAG" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" --prerelease
           else
-            gh release create nightly "$ASSET_NAME" \
-              --target "$GITHUB_SHA" \
-              --prerelease \
-              --title "Nightly Build (${BUILD_TIME})" \
-              --notes "$NOTES"
+            gh release create "$TAG" "$ASSET_NAME" "${ASSET_NAME}.sha256" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" --prerelease
           fi
