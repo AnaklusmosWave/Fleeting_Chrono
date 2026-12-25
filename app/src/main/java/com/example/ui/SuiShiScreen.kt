@@ -38,7 +38,9 @@ import com.example.engine.TimeCalendarEngine
 import com.example.model.DisplayDensity
 import com.example.model.TimeScope
 import com.example.model.VisualizationMode
+import com.example.ui.components.ControlBottomSheet
 import com.example.ui.components.ControlDock
+import com.example.ui.components.ControlSheetTrigger
 import com.example.ui.components.InspectorBar
 import com.example.ui.components.LifeSettingsDialog
 import com.example.ui.theme.LocalSuiShiPalette
@@ -141,13 +143,10 @@ fun SuiShiScreen(
                         preferences = prefs,
                         availableDensities = uiState.availableDensities,
                         densityCounts = uiState.densityCounts,
-                        expanded = true,
-                        onToggleExpanded = onToggleControls,
                         onSelectMode = onSelectMode,
                         onSelectScope = onSelectScope,
                         onSelectDensity = onSelectDensity,
-                        onOpenLifeSettings = onOpenLifeSettings,
-                        alwaysExpanded = true
+                        onOpenLifeSettings = onOpenLifeSettings
                     )
                 }
             }
@@ -212,22 +211,29 @@ fun SuiShiScreen(
                         includePercent = false
                     )
 
-                    Spacer(modifier = Modifier.height(14.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                // Lightweight thumb-zone bottom control dock
-                ControlDock(
-                    preferences = prefs,
-                    availableDensities = uiState.availableDensities,
-                    densityCounts = uiState.densityCounts,
-                    expanded = uiState.controlsExpanded,
-                    onToggleExpanded = onToggleControls,
-                    onSelectMode = onSelectMode,
-                    onSelectScope = onSelectScope,
-                    onSelectDensity = onSelectDensity,
-                    onOpenLifeSettings = onOpenLifeSettings
-                )
+                // Minimal centered tap trigger opening the overlay control sheet
+                ControlSheetTrigger(onClick = onToggleControls)
             }
+        }
+
+        if (!isExpanded && uiState.controlsExpanded) {
+            ControlBottomSheet(
+                preferences = prefs,
+                availableDensities = uiState.availableDensities,
+                densityCounts = uiState.densityCounts,
+                onDismiss = {
+                    if (uiState.controlsExpanded) {
+                        onToggleControls()
+                    }
+                },
+                onSelectMode = onSelectMode,
+                onSelectScope = onSelectScope,
+                onSelectDensity = onSelectDensity,
+                onOpenLifeSettings = onOpenLifeSettings
+            )
         }
     }
 
