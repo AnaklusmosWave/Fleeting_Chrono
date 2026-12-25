@@ -143,33 +143,33 @@ object ViewCombinationRules {
             )
             TimeScope.WEEK -> listOf(
                 DisplayDensity.CONTINUOUS,
-                DisplayDensity.DAY,
-                DisplayDensity.HOUR
+                DisplayDensity.HOUR,
+                DisplayDensity.DAY
             )
             TimeScope.MONTH -> listOf(
                 DisplayDensity.CONTINUOUS,
-                DisplayDensity.WEEK,
-                DisplayDensity.DAY
+                DisplayDensity.DAY,
+                DisplayDensity.WEEK
             )
             TimeScope.QUARTER -> listOf(
                 DisplayDensity.CONTINUOUS,
-                DisplayDensity.MONTH,
+                DisplayDensity.DAY,
                 DisplayDensity.WEEK,
-                DisplayDensity.DAY
+                DisplayDensity.MONTH
             )
             TimeScope.YEAR -> listOf(
                 DisplayDensity.CONTINUOUS,
-                DisplayDensity.QUARTER,
-                DisplayDensity.MONTH,
+                DisplayDensity.DAY,
                 DisplayDensity.WEEK,
-                DisplayDensity.DAY
+                DisplayDensity.MONTH,
+                DisplayDensity.QUARTER
             )
             TimeScope.LIFE -> listOf(
                 DisplayDensity.CONTINUOUS,
-                DisplayDensity.YEAR,
-                DisplayDensity.QUARTER,
+                DisplayDensity.WEEK,
                 DisplayDensity.MONTH,
-                DisplayDensity.WEEK
+                DisplayDensity.QUARTER,
+                DisplayDensity.YEAR
             )
         }
         return if (mode == VisualizationMode.GRID) {

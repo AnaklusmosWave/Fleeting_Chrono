@@ -104,6 +104,35 @@ class CalendarAndRulesTest {
         assertTrue(DisplayDensity.YEAR in lifeRing)
         assertTrue(DisplayDensity.WEEK in lifeRing)
 
+        // Smallest-to-largest unit order (CONTINUOUS leftmost when available)
+        assertEquals(
+            listOf(
+                DisplayDensity.CONTINUOUS,
+                DisplayDensity.DAY,
+                DisplayDensity.WEEK,
+                DisplayDensity.MONTH,
+                DisplayDensity.QUARTER
+            ),
+            ViewCombinationRules.availableDensities(TimeScope.YEAR, VisualizationMode.RING)
+        )
+        assertEquals(
+            listOf(
+                DisplayDensity.WEEK,
+                DisplayDensity.MONTH,
+                DisplayDensity.QUARTER,
+                DisplayDensity.YEAR
+            ),
+            ViewCombinationRules.availableDensities(TimeScope.LIFE, VisualizationMode.GRID)
+        )
+        assertEquals(
+            listOf(
+                DisplayDensity.CONTINUOUS,
+                DisplayDensity.HOUR,
+                DisplayDensity.DAY
+            ),
+            ViewCombinationRules.availableDensities(TimeScope.WEEK, VisualizationMode.HOURGLASS)
+        )
+
         // Switching from YEAR+CONTINUOUS(RING) to GRID resolves to a valid grid density
         val resolved = ViewCombinationRules.resolveDensity(
             scope = TimeScope.YEAR,

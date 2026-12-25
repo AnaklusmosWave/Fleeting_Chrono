@@ -14,10 +14,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,7 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.material3.IconButton
 import com.example.model.DisplayDensity
 import com.example.model.TimePreferences
 import com.example.model.TimeScope
@@ -88,8 +87,8 @@ fun ControlDock(
 }
 
 /**
- * Minimal centered tap trigger for compact handheld screens.
- * No background bar, no full-width divider, and no summary text so the canvas stays serene.
+ * Minimal stacked-lines menu trigger for compact handheld screens.
+ * Placed right-aligned above the metrics divider with no background bar or text summary.
  */
 @Composable
 fun ControlSheetTrigger(
@@ -97,28 +96,16 @@ fun ControlSheetTrigger(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalSuiShiPalette.current
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .navigationBarsPadding()
-            .padding(bottom = 4.dp),
-        contentAlignment = Alignment.Center
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.testTag("toggle_controls_bar")
     ) {
-        Box(
-            modifier = Modifier
-                .sizeIn(minWidth = 64.dp, minHeight = 48.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onClick)
-                .testTag("toggle_controls_bar"),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.MoreHoriz,
-                contentDescription = "展開檢視控制選項",
-                modifier = Modifier.size(22.dp),
-                tint = palette.inkMuted.copy(alpha = 0.72f)
-            )
-        }
+        Icon(
+            imageVector = Icons.Outlined.Menu,
+            contentDescription = "展開檢視控制選項",
+            modifier = Modifier.size(22.dp),
+            tint = palette.inkMuted.copy(alpha = 0.80f)
+        )
     }
 }
 

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -201,7 +203,17 @@ fun SuiShiScreen(
                         onClear = { onSelectSegment(null) }
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    // Minimal stacked-lines menu trigger aligned to the far right above the divider
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        ControlSheetTrigger(
+                            onClick = onToggleControls,
+                            modifier = Modifier.offset(x = 12.dp)
+                        )
+                    }
+
                     HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
                     Spacer(modifier = Modifier.height(12.dp))
 
@@ -211,11 +223,12 @@ fun SuiShiScreen(
                         includePercent = false
                     )
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .height(16.dp)
+                    )
                 }
-
-                // Minimal centered tap trigger opening the overlay control sheet
-                ControlSheetTrigger(onClick = onToggleControls)
             }
         }
 
