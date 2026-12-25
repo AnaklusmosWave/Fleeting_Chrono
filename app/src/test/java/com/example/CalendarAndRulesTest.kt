@@ -168,6 +168,43 @@ class CalendarAndRulesTest {
         assertEquals(80 * 52, snap.totalUnitCount)
         assertEquals(80, snap.gridGroupCount)
         assertEquals(52, snap.gridMaxColumns)
+        assertEquals(
+            listOf(
+                DisplayDensity.CONTINUOUS,
+                DisplayDensity.MINUTE,
+                DisplayDensity.HOUR
+            ),
+            ViewCombinationRules.availableDensities(TimeScope.TODAY, VisualizationMode.RING)
+        )
+        assertEquals(
+            listOf(
+                DisplayDensity.MINUTE,
+                DisplayDensity.HOUR
+            ),
+            ViewCombinationRules.availableDensities(TimeScope.TODAY, VisualizationMode.GRID)
+        )
         assertEquals(31, TimeCalendarEngine.computeExactAgeYears(life.birthDate, SimpleDate(2026, 12, 24)))
+    }
+
+    @Test
+    fun todayMinuteBreakdownProduces1440MinutesGrouped24By60() {
+        val snap = TimeCalendarEngine.buildSnapshot(
+            nowMillis = utcMillis(2026, 12, 24, 9, 37),
+            scope = TimeScope.TODAY,
+            density = DisplayDensity.MINUTE,
+            lifeConfig = LifeConfig(),
+            timeZone = utc
+        )
+        assertEquals(1440, snap.totalUnitCount)
+        assertEquals(24, snap.gridGroupCount)
+        assertEquals(60, snap.gridMaxColumns)
+        assertEquals(9 * 60 + 37, snap.currentSegmentIndex)
+        val cur = snap.segments[snap.currentSegmentIndex]
+        assertEquals("09:37", cur.label)
+        assertEquals(SegmentStatus.CURRENT, cur.status)
+        assertEquals(9, cur.groupIndex)
+        assertEquals(37, cur.indexInGroup)
+        assertEquals("23:59", snap.segments.last().label)
+        assertTrue(snap.segments.last().rangeText.endsWith("24:00"))
     }
 }

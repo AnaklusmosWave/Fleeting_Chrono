@@ -206,9 +206,12 @@ fun RingVisualization(
                 val innerEdge = ringRadius - strokeWidth / 2f
                 val outerEdge = ringRadius + strokeWidth / 2f
 
-                // Decide tick density so ultra-dense scopes (e.g. Life+Week = 4,000+) stay refined
+                val isTodayMinute = snapshot.scope == com.example.model.TimeScope.TODAY &&
+                    snapshot.density == DisplayDensity.MINUTE
+                // Decide tick density so ultra-dense scopes stay refined and meaningful
                 val maxVisibleTicks = 370
                 val tickStep = when {
+                    isTodayMinute -> 15 // Quarter-hour ticks on 24h dial
                     count <= maxVisibleTicks -> 1
                     count <= 1200 -> 4
                     else -> 13 // Every quarter of a life year on outer dial
@@ -221,6 +224,7 @@ fun RingVisualization(
                     val sinA = sin(angleRad).toFloat()
 
                     val isMajor = when {
+                        isTodayMinute -> seg.indexInGroup == 0
                         count <= 12 -> true
                         count <= 60 -> i % 4 == 0 || seg.groupIndex != segs.getOrNull(i - 1)?.groupIndex
                         else -> seg.indexInGroup == 0 || (count > 370 && i % 52 == 0)

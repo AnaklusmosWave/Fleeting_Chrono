@@ -25,7 +25,8 @@ enum class DisplayDensity(val label: String) {
     MONTH("月"),
     WEEK("週"),
     DAY("日"),
-    HOUR("時")
+    HOUR("時"),
+    MINUTE("分")
 }
 
 enum class ThemeMode(val label: String) {
@@ -139,6 +140,7 @@ object ViewCombinationRules {
         val base = when (scope) {
             TimeScope.TODAY -> listOf(
                 DisplayDensity.CONTINUOUS,
+                DisplayDensity.MINUTE,
                 DisplayDensity.HOUR
             )
             TimeScope.WEEK -> listOf(

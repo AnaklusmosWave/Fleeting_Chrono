@@ -139,7 +139,11 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
         lifeConfig: LifeConfig,
         nowMs: Long
     ): Int = when (scope) {
-        TimeScope.TODAY -> if (density == DisplayDensity.HOUR) 24 else 1
+        TimeScope.TODAY -> when (density) {
+            DisplayDensity.MINUTE -> 1440
+            DisplayDensity.HOUR -> 24
+            else -> 1
+        }
         TimeScope.WEEK -> when (density) {
             DisplayDensity.DAY -> 7
             DisplayDensity.HOUR -> 168

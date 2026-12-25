@@ -71,6 +71,7 @@ private fun computeGridPlan(snapshot: TimeSnapshot): GridLayoutPlan {
     }
 
     val useGroupedRows = when {
+        snapshot.scope == TimeScope.TODAY && snapshot.density == DisplayDensity.MINUTE -> true  // 24 hours × 60 minutes
         snapshot.scope == TimeScope.YEAR && snapshot.density == DisplayDensity.DAY -> true      // 12 months × up to 31 days
         snapshot.scope == TimeScope.QUARTER && snapshot.density == DisplayDensity.DAY -> true   // 3 months × up to 31 days
         snapshot.scope == TimeScope.WEEK && snapshot.density == DisplayDensity.HOUR -> true     // 7 days × 24 hours
@@ -211,6 +212,7 @@ fun GridVisualization(
 
         // Enforce readable floor only if ultra-tall (e.g. Life+Month = 82×12) where vertical scroll helps gracefully
         val minReadablePitch = when {
+            plan.cols >= 60 -> 4.0.dp   // 24 × 60 fits cleanly on handheld widths without horizontal clipping
             plan.cols >= 50 -> 5.0.dp   // 82 × 52 fits cleanly on screen!
             plan.cols == 12 && plan.rows > 40 -> 8.5.dp
             else -> 6.dp

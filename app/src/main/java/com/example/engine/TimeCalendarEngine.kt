@@ -316,25 +316,60 @@ object TimeCalendarEngine {
         }
 
         return when (scope) {
-            TimeScope.TODAY -> {
-                // 24 hours
-                val list = ArrayList<TimeSegment>(24)
-                for (h in 0 until 24) {
-                    val startMs = startOfHourMillis(today, h, timeZone)
-                    val endMs = if (h == 23) scopeEndMillis else startOfHourMillis(today, h + 1, timeZone)
-                    val endHourLabel = if (h == 23) "24:00" else "%02d:00".format(h + 1)
-                    list += makeSegment(
-                        index = h,
-                        label = "%02d 時".format(h),
-                        shortLabel = "%02d".format(h),
-                        rangeText = "${today.formatMonthDay()} %02d:00 – $endHourLabel".format(h),
-                        startMs = startMs,
-                        endMs = endMs,
-                        groupIndex = 0,
-                        indexInGroup = h
-                    )
+            TimeScope.TODAY -> when (density) {
+                DisplayDensity.MINUTE -> {
+                    val list = ArrayList<TimeSegment>(1440)
+                    val datePrefix = today.formatMonthDay()
+                    var idx = 0
+                    for (h in 0 until 24) {
+                        val hStart = startOfHourMillis(today, h, timeZone)
+                        val hEnd = if (h == 23) scopeEndMillis else startOfHourMillis(today, h + 1, timeZone)
+                        val hSpan = max(1L, hEnd - hStart)
+                        val hStr = twoDigit(h)
+                        val nextHStr = if (h == 23) "24" else twoDigit(h + 1)
+                        val groupLabel = if (h % 3 == 0) hStr else ""
+                        for (m in 0 until 60) {
+                            val startMs = hStart + (hSpan * m) / 60L
+                            val endMs = if (m == 59) hEnd else hStart + (hSpan * (m + 1)) / 60L
+                            val mStr = twoDigit(m)
+                            val endLabel = if (m == 59) "$nextHStr:00" else "$hStr:${twoDigit(m + 1)}"
+                            val timeLabel = "$hStr:$mStr"
+                            list += makeSegment(
+                                index = idx++,
+                                label = timeLabel,
+                                shortLabel = timeLabel,
+                                rangeText = "$datePrefix $timeLabel – $endLabel",
+                                startMs = startMs,
+                                endMs = endMs,
+                                groupIndex = h,
+                                groupLabel = groupLabel,
+                                indexInGroup = m
+                            )
+                        }
+                    }
+                    SegmentBuildResult(list, groupCount = 24, maxColumns = 60)
                 }
-                SegmentBuildResult(list, groupCount = 1, maxColumns = 6)
+                DisplayDensity.HOUR -> {
+                    // 24 hours
+                    val list = ArrayList<TimeSegment>(24)
+                    for (h in 0 until 24) {
+                        val startMs = startOfHourMillis(today, h, timeZone)
+                        val endMs = if (h == 23) scopeEndMillis else startOfHourMillis(today, h + 1, timeZone)
+                        val endHourLabel = if (h == 23) "24:00" else "%02d:00".format(h + 1)
+                        list += makeSegment(
+                            index = h,
+                            label = "%02d 時".format(h),
+                            shortLabel = "%02d".format(h),
+                            rangeText = "${today.formatMonthDay()} %02d:00 – $endHourLabel".format(h),
+                            startMs = startMs,
+                            endMs = endMs,
+                            groupIndex = 0,
+                            indexInGroup = h
+                        )
+                    }
+                    SegmentBuildResult(list, groupCount = 1, maxColumns = 6)
+                }
+                else -> SegmentBuildResult(emptyList())
             }
 
             TimeScope.WEEK -> when (density) {
@@ -786,6 +821,8 @@ object TimeCalendarEngine {
         val pct = (progress * 100.0).coerceIn(0.0, 100.0)
         return "%.${decimals}f%%".format(pct)
     }
+
+    private fun twoDigit(value: Int): String = if (value < 10) "0$value" else value.toString()
 
     private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 }
