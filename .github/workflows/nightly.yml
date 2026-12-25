@@ -117,10 +117,6 @@ jobs:
           set -euo pipefail
           ./gradlew --no-daemon :app:assembleRelease
 
-      - name: Clean up temporary release keystore
-        if: always() && steps.signing.outputs.mode == 'release'
-        run: rm -rf "$RUNNER_TEMP/signing"
-
       # 若尚未設定 Release Secrets，則自動改用 debug.keystore（標準 Android debug 憑證）
       - name: Prepare debug.keystore (fallback)
         if: steps.signing.outputs.mode == 'debug'
@@ -150,6 +146,8 @@ jobs:
         id: artifact
         env:
           BUILD_MODE: ${{ steps.signing.outputs.mode }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
           if [ "$BUILD_MODE" = "release" ]; then
@@ -162,12 +160,41 @@ jobs:
 
           [ -s "$SRC_APK" ] || { echo "::error::APK was not generated at $SRC_APK"; exit 1; }
           signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner 2>/dev/null | sort -V | tail -n1 || true)"
+          zipalign="$(find "$ANDROID_HOME/build-tools" -type f -name zipalign 2>/dev/null | sort -V | tail -n1 || true)"
+          aapt2="$(find "$ANDROID_HOME/build-tools" -type f -name aapt2 2>/dev/null | sort -V | tail -n1 || true)"
           [ -n "$signer" ] || { echo "::error::Android apksigner was not found"; exit 1; }
-          "$signer" verify "$SRC_APK"
 
-          cp "$SRC_APK" "$ASSET_NAME"
+          if [ "$BUILD_MODE" = "release" ]; then
+            # 確保同時寫入相容性最佳的 v1 / v2 / v3 簽章方案（apksigner 會自動依 minSdk 套用）
+            "$signer" sign \
+              --ks "$KEYSTORE_PATH" \
+              --ks-pass "env:STORE_PASSWORD" \
+              --key-pass "env:KEY_PASSWORD" \
+              --ks-key-alias upload \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --out "$ASSET_NAME" \
+              "$SRC_APK"
+          else
+            cp "$SRC_APK" "$ASSET_NAME"
+          fi
+
+          if [ -n "$zipalign" ]; then
+            "$zipalign" -c -P 16 4 "$ASSET_NAME"
+          fi
+          "$signer" verify --verbose --min-sdk-version 24 --print-certs "$ASSET_NAME"
+          if [ -n "$aapt2" ]; then
+            "$aapt2" dump badging "$ASSET_NAME" | grep -E "^(package:|sdkVersion|minSdkVersion|targetSdkVersion|launchable-activity|native-code)" || true
+          fi
+
           sha256sum "$ASSET_NAME" > "${ASSET_NAME}.sha256"
+          cat "${ASSET_NAME}.sha256"
           echo "asset_name=$ASSET_NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Clean up temporary release keystore
+        if: always() && steps.signing.outputs.mode == 'release'
+        run: rm -rf "$RUNNER_TEMP/signing"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -195,6 +222,20 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET_NAME" "${ASSET_NAME}.sha256" --clobber
             gh release edit "$TAG" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" --prerelease
+            # 清除舊檔名（例如 suishi-*.apk）與不同模式殘留的資產
+            for stale in \
+              suishi-release.apk \
+              suishi-release.apk.sha256 \
+              suishi-debug.apk \
+              suishi-debug.apk.sha256 \
+              FleetingChrono-release.apk \
+              FleetingChrono-release.apk.sha256 \
+              FleetingChrono-debug.apk \
+              FleetingChrono-debug.apk.sha256; do
+              if [ "$stale" != "$ASSET_NAME" ] && [ "$stale" != "${ASSET_NAME}.sha256" ]; then
+                gh release delete-asset "$TAG" "$stale" --yes >/dev/null 2>&1 || true
+              fi
+            done
           else
             gh release create "$TAG" "$ASSET_NAME" "${ASSET_NAME}.sha256" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" --prerelease
           fi
