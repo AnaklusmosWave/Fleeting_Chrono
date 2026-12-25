@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -145,6 +146,7 @@ fun HourglassVisualization(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalSuiShiPalette.current
+    val currentInspected by rememberUpdatedState(inspectedSegmentIndex)
     val infinite = rememberInfiniteTransition(label = "sand_stream")
     val fallPhase by infinite.animateFloat(
         initialValue = 0f,
@@ -249,7 +251,7 @@ fun HourglassVisualization(
                         detectTapGestures { offset ->
                             val hit = hitTestHourglass(offset, size.width.toFloat(), size.height.toFloat())
                             if (hit != null) {
-                                onSelectSegment(if (hit == inspectedSegmentIndex) null else hit)
+                                onSelectSegment(if (hit == currentInspected) null else hit)
                             } else {
                                 onSelectSegment(null)
                             }

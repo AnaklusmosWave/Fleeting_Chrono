@@ -2,12 +2,6 @@ package com.example.ui.visualizations
 
 import android.graphics.Paint
 import android.graphics.Typeface
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -23,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -57,16 +52,7 @@ fun RingVisualization(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalSuiShiPalette.current
-    val infinite = rememberInfiniteTransition(label = "ring_pulse")
-    val pulse by infinite.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulse_alpha"
-    )
+    val currentInspected by rememberUpdatedState(inspectedSegmentIndex)
 
     val labelPaint = remember(palette.inkMuted) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -124,7 +110,7 @@ fun RingVisualization(
                     detectTapGestures { offset ->
                         val hit = hitTestRing(offset, Size(size.width.toFloat(), size.height.toFloat()))
                         if (hit != null) {
-                            onSelectSegment(if (hit == inspectedSegmentIndex) null else hit)
+                            onSelectSegment(if (hit == currentInspected) null else hit)
                         } else {
                             onSelectSegment(null)
                         }
@@ -305,26 +291,6 @@ fun RingVisualization(
                     )
                 )
             }
-
-            // 7. Leading live-time marker at exact progress tip with subtle breath
-            val headAngleRad = (-90.0 + progressSweep) * PI / 180.0
-            val hx = cx + cos(headAngleRad).toFloat() * ringRadius
-            val hy = cy + sin(headAngleRad).toFloat() * ringRadius
-            drawCircle(
-                color = palette.sand.copy(alpha = 0.24f * pulse),
-                radius = strokeWidth * (0.68f + 0.12f * pulse),
-                center = Offset(hx, hy)
-            )
-            drawCircle(
-                color = palette.canvasBg,
-                radius = strokeWidth * 0.26f,
-                center = Offset(hx, hy)
-            )
-            drawCircle(
-                color = palette.sandDeep,
-                radius = strokeWidth * 0.13f,
-                center = Offset(hx, hy)
-            )
         }
 
         // Center calm readout

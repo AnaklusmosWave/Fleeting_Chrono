@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -140,6 +141,7 @@ fun GridVisualization(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalSuiShiPalette.current
+    val currentInspected by rememberUpdatedState(inspectedSegmentIndex)
     val density = LocalDensity.current
     val plan = remember(snapshot.scope, snapshot.density, snapshot.segments.size, snapshot.gridGroupCount) {
         computeGridPlan(snapshot)
@@ -250,7 +252,7 @@ fun GridVisualization(
                 detectTapGestures { offset ->
                     val hit = hitTestGrid(offset)
                     if (hit != null) {
-                        onSelectSegment(if (hit == inspectedSegmentIndex) null else hit)
+                        onSelectSegment(if (hit == currentInspected) null else hit)
                     } else {
                         onSelectSegment(null)
                     }
