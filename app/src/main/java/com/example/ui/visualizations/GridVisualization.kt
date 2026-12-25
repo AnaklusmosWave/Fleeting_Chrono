@@ -303,6 +303,7 @@ fun GridVisualization(
 
                 // 2. Single blazingly fast pass drawing all cells (even 4,000+ life weeks!)
                 val segs = snapshot.segments
+                val pastFillColor = palette.sand.copy(alpha = if (plan.isUltraDense) 0.90f else 0.94f)
                 val pathTmp = Path()
                 for (g in plan.cells) {
                     val seg = segs[g.segmentIndex]
@@ -315,7 +316,7 @@ fun GridVisualization(
                     when (seg.status) {
                         SegmentStatus.PAST -> {
                             drawRoundRect(
-                                color = palette.sand.copy(alpha = if (plan.isUltraDense) 0.90f else 0.94f),
+                                color = pastFillColor,
                                 topLeft = topLeft,
                                 size = sz,
                                 cornerRadius = corner
@@ -350,7 +351,7 @@ fun GridVisualization(
                                 size = sz,
                                 cornerRadius = corner
                             )
-                            // Real-time partial fill clipped neatly inside the rounded cell
+                            // Real-time partial fill clipped neatly inside the rounded cell (same color as past cells)
                             val fillW = (cellSize * seg.progress.toFloat()).coerceIn(cellSize * 0.04f, cellSize)
                             pathTmp.reset()
                             pathTmp.addRoundRect(
@@ -361,23 +362,23 @@ fun GridVisualization(
                             )
                             clipPath(pathTmp) {
                                 drawRect(
-                                    color = palette.sandDeep.copy(alpha = 0.80f + 0.20f * pulse),
+                                    color = pastFillColor,
                                     topLeft = topLeft,
                                     size = Size(fillW, cellSize)
                                 )
-                                // Subtle shimmering edge line on the current progress frontier
+                                // Subtle gentle breath line along progress frontier (without darkening)
                                 if (fillW < cellSize - 1f && !plan.isUltraDense) {
                                     drawLine(
-                                        color = palette.selectedHighlight.copy(alpha = 0.45f * pulse),
+                                        color = palette.canvasBg.copy(alpha = 0.25f + 0.25f * pulse),
                                         start = Offset(left + fillW, top),
                                         end = Offset(left + fillW, top + cellSize),
                                         strokeWidth = 1.dp.toPx()
                                     )
                                 }
                             }
-                            // Crisp highlight border around the live current cell
+                            // Soft highlight border matching past sand tone (not darkened)
                             drawRoundRect(
-                                color = palette.sandDeep.copy(alpha = 0.65f + 0.35f * pulse),
+                                color = palette.sand.copy(alpha = 0.55f + 0.35f * pulse),
                                 topLeft = topLeft,
                                 size = sz,
                                 cornerRadius = corner,

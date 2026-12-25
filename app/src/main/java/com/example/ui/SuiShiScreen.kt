@@ -65,17 +65,6 @@ fun SuiShiScreen(
     val prefs = uiState.preferences
     val snapshot = uiState.snapshot
 
-    val plainSummary = buildString {
-        append(prefs.scope.label)
-        append(" · ")
-        append(prefs.mode.label)
-        append(" · ")
-        append(prefs.density.label)
-        if (prefs.density != DisplayDensity.CONTINUOUS && snapshot.totalUnitCount > 0) {
-            append(" (${snapshot.totalUnitCount})")
-        }
-    }
-
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -97,7 +86,6 @@ fun SuiShiScreen(
                         .padding(horizontal = 28.dp, vertical = 20.dp)
                 ) {
                     TopQuietHeader(
-                        summary = plainSummary,
                         scopeTitle = snapshot.scopeTitle,
                         showLifeButton = prefs.scope == TimeScope.LIFE,
                         isDarkTheme = isDarkTheme,
@@ -179,7 +167,6 @@ fun SuiShiScreen(
                 ) {
                     Spacer(modifier = Modifier.height(6.dp))
                     TopQuietHeader(
-                        summary = plainSummary,
                         scopeTitle = snapshot.scopeTitle,
                         showLifeButton = prefs.scope == TimeScope.LIFE,
                         isDarkTheme = isDarkTheme,
@@ -256,7 +243,6 @@ fun SuiShiScreen(
 
 @Composable
 private fun TopQuietHeader(
-    summary: String,
     scopeTitle: String,
     showLifeButton: Boolean,
     isDarkTheme: Boolean,
@@ -267,36 +253,27 @@ private fun TopQuietHeader(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(58.dp),
+            .height(56.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "歲時",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = palette.inkPrimary
-                )
-                Text(
-                    text = scopeTitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.inkMuted,
-                    modifier = Modifier.padding(bottom = 3.dp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Text(
-                text = summary,
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.inkSecondary,
+                text = "歲時",
+                style = MaterialTheme.typography.headlineSmall,
+                color = palette.inkPrimary
+            )
+            Text(
+                text = scopeTitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.inkMuted,
+                modifier = Modifier.padding(bottom = 3.dp),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("view_summary_text")
+                overflow = TextOverflow.Ellipsis
             )
         }
 
@@ -335,18 +312,12 @@ private fun GridHeadlineSummary(snapshot: com.example.model.TimeSnapshot) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.Start
     ) {
         Text(
             text = TimeCalendarEngine.formatPercent(snapshot.overallProgress, decimals = 2),
             style = NumericTextStyles.heroPercentCompact,
             color = palette.inkPrimary
-        )
-        Text(
-            text = snapshot.currentPositionLabel,
-            style = MaterialTheme.typography.labelMedium,
-            color = palette.inkMuted,
-            modifier = Modifier.padding(bottom = 6.dp)
         )
     }
 }
