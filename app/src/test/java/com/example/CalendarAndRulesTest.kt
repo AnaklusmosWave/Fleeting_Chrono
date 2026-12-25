@@ -207,4 +207,37 @@ class CalendarAndRulesTest {
         assertEquals("23:59", snap.segments.last().label)
         assertTrue(snap.segments.last().rangeText.endsWith("24:00"))
     }
+
+    @Test
+    fun hourScopeBreakdownAndRules() {
+        assertEquals(
+            listOf(DisplayDensity.CONTINUOUS, DisplayDensity.MINUTE),
+            ViewCombinationRules.availableDensities(TimeScope.HOUR, VisualizationMode.RING)
+        )
+        assertEquals(
+            listOf(DisplayDensity.MINUTE),
+            ViewCombinationRules.availableDensities(TimeScope.HOUR, VisualizationMode.GRID)
+        )
+        assertEquals(
+            DisplayDensity.MINUTE,
+            ViewCombinationRules.resolveDensity(TimeScope.HOUR, VisualizationMode.GRID, DisplayDensity.CONTINUOUS)
+        )
+
+        val snap = TimeCalendarEngine.buildSnapshot(
+            nowMillis = utcMillis(2026, 12, 24, 23, 30),
+            scope = TimeScope.HOUR,
+            density = DisplayDensity.MINUTE,
+            lifeConfig = LifeConfig(),
+            timeZone = utc
+        )
+        assertEquals(60, snap.totalUnitCount)
+        assertEquals(0.5, snap.overallProgress, 0.0001)
+        assertEquals("30:00", snap.elapsedFormatted)
+        assertEquals("30:00", snap.remainingFormatted)
+        assertEquals(30, snap.currentSegmentIndex)
+        assertEquals("23:30", snap.segments[30].label)
+        assertEquals(SegmentStatus.CURRENT, snap.segments[30].status)
+        assertEquals("23:59", snap.segments.last().label)
+        assertTrue(snap.segments.last().rangeText.endsWith("24:00"))
+    }
 }

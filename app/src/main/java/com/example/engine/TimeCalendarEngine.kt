@@ -136,6 +136,12 @@ object TimeCalendarEngine {
         val today = SimpleDate(year, month, day)
 
         val (scopeStartDate, scopeEndDateExclusive, scopeTitle, scopeRangeText) = when (scope) {
+            TimeScope.HOUR -> {
+                val hStr = twoDigit(hour)
+                val nextHStr = if (hour == 23) "24" else twoDigit(hour + 1)
+                val end = addDays(today, 1)
+                Quadruple(today, end, "本時", "${today.formatSlash()} $hStr:00 – $nextHStr:00")
+            }
             TimeScope.TODAY -> {
                 val end = addDays(today, 1)
                 Quadruple(today, end, "本日", "${today.formatSlash()} (${WEEKDAY_NAMES_CN[dayOfWeekMon1(today) - 1]})")
@@ -178,8 +184,17 @@ object TimeCalendarEngine {
             }
         }
 
-        val scopeStartMillis = startOfDayMillis(scopeStartDate, timeZone)
-        val scopeEndMillis = startOfDayMillis(scopeEndDateExclusive, timeZone)
+        val scopeStartMillis = if (scope == TimeScope.HOUR) {
+            startOfHourMillis(today, hour, timeZone)
+        } else {
+            startOfDayMillis(scopeStartDate, timeZone)
+        }
+        val scopeEndMillis = if (scope == TimeScope.HOUR) {
+            if (hour == 23) startOfDayMillis(addDays(today, 1), timeZone)
+            else startOfHourMillis(today, hour + 1, timeZone)
+        } else {
+            startOfDayMillis(scopeEndDateExclusive, timeZone)
+        }
         val totalMillis = max(1L, scopeEndMillis - scopeStartMillis)
         val elapsedMillis = (nowMillis - scopeStartMillis).coerceIn(0L, totalMillis)
         val remainingMillis = (totalMillis - elapsedMillis).coerceAtLeast(0L)
@@ -188,6 +203,7 @@ object TimeCalendarEngine {
         val segmentBuild = buildSegments(
             nowMillis = nowMillis,
             today = today,
+            nowHour = hour,
             scope = scope,
             density = density,
             scopeStartDate = scopeStartDate,
@@ -259,6 +275,7 @@ object TimeCalendarEngine {
     private fun buildSegments(
         nowMillis: Long,
         today: SimpleDate,
+        nowHour: Int,
         scope: TimeScope,
         density: DisplayDensity,
         scopeStartDate: SimpleDate,
@@ -316,6 +333,35 @@ object TimeCalendarEngine {
         }
 
         return when (scope) {
+            TimeScope.HOUR -> when (density) {
+                DisplayDensity.MINUTE -> {
+                    val list = ArrayList<TimeSegment>(60)
+                    val datePrefix = today.formatMonthDay()
+                    val hSpan = max(1L, scopeEndMillis - scopeStartMillis)
+                    val hStr = twoDigit(nowHour)
+                    val nextHStr = if (nowHour == 23) "24" else twoDigit(nowHour + 1)
+                    for (m in 0 until 60) {
+                        val startMs = scopeStartMillis + (hSpan * m) / 60L
+                        val endMs = if (m == 59) scopeEndMillis else scopeStartMillis + (hSpan * (m + 1)) / 60L
+                        val mStr = twoDigit(m)
+                        val endLabel = if (m == 59) "$nextHStr:00" else "$hStr:${twoDigit(m + 1)}"
+                        val timeLabel = "$hStr:$mStr"
+                        list += makeSegment(
+                            index = m,
+                            label = timeLabel,
+                            shortLabel = mStr,
+                            rangeText = "$datePrefix $timeLabel – $endLabel",
+                            startMs = startMs,
+                            endMs = endMs,
+                            groupIndex = 0,
+                            indexInGroup = m
+                        )
+                    }
+                    SegmentBuildResult(list, groupCount = 1, maxColumns = 10)
+                }
+                else -> SegmentBuildResult(emptyList())
+            }
+
             TimeScope.TODAY -> when (density) {
                 DisplayDensity.MINUTE -> {
                     val list = ArrayList<TimeSegment>(1440)
@@ -750,6 +796,7 @@ object TimeCalendarEngine {
             return "${currentSegment.shortLabel} · ${currentSegment.index + 1}/$totalUnits"
         }
         return when (scope) {
+            TimeScope.HOUR -> "${twoDigit(hour)}:${twoDigit(minute)}"
             TimeScope.TODAY -> "%02d:%02d".format(hour, minute)
             TimeScope.WEEK -> "${WEEKDAY_NAMES_CN[dayOfWeekMon1(today) - 1]} · ${today.formatMonthDay()}"
             TimeScope.MONTH -> "${today.month}月${today.day}日"
@@ -781,6 +828,8 @@ object TimeCalendarEngine {
         val days = totalHours / 24
 
         return when (scope) {
+            TimeScope.HOUR -> if (totalHours > 0) "%02d:%02d:%02d".format(totalHours, minutes, seconds)
+            else "%02d:%02d".format(minutes, seconds)
             TimeScope.TODAY -> "%02d:%02d:%02d".format(totalHours, minutes, seconds)
             TimeScope.LIFE -> {
                 val years = days / 365.2425
@@ -806,6 +855,8 @@ object TimeCalendarEngine {
         val days = totalHours / 24
 
         return when (scope) {
+            TimeScope.HOUR -> if (totalHours > 0) "剩餘 %02d:%02d:%02d".format(totalHours, minutes, seconds)
+            else "剩餘 %02d:%02d".format(minutes, seconds)
             TimeScope.TODAY -> "剩餘 %02d:%02d:%02d".format(totalHours, minutes, seconds)
             TimeScope.LIFE -> {
                 val years = floor(days / 365.2425).toLong()

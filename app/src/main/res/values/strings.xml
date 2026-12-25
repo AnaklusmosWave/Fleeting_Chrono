@@ -4,6 +4,7 @@
     <string name="mode_hourglass">沙漏</string>
     <string name="mode_grid">小方格</string>
 
+    <string name="scope_hour">本時</string>
     <string name="scope_today">本日</string>
     <string name="scope_week">本週</string>
     <string name="scope_month">本月</string>

@@ -10,6 +10,7 @@ enum class VisualizationMode(val label: String) {
 }
 
 enum class TimeScope(val label: String) {
+    HOUR("本時"),
     TODAY("本日"),
     WEEK("本週"),
     MONTH("本月"),
@@ -138,6 +139,10 @@ object ViewCombinationRules {
 
     fun availableDensities(scope: TimeScope, mode: VisualizationMode): List<DisplayDensity> {
         val base = when (scope) {
+            TimeScope.HOUR -> listOf(
+                DisplayDensity.CONTINUOUS,
+                DisplayDensity.MINUTE
+            )
             TimeScope.TODAY -> listOf(
                 DisplayDensity.CONTINUOUS,
                 DisplayDensity.MINUTE,
@@ -186,6 +191,7 @@ object ViewCombinationRules {
             VisualizationMode.RING -> DisplayDensity.CONTINUOUS
             VisualizationMode.HOURGLASS -> DisplayDensity.CONTINUOUS
             VisualizationMode.GRID -> when (scope) {
+                TimeScope.HOUR -> DisplayDensity.MINUTE
                 TimeScope.TODAY -> DisplayDensity.HOUR
                 TimeScope.WEEK -> DisplayDensity.DAY
                 TimeScope.MONTH -> DisplayDensity.DAY

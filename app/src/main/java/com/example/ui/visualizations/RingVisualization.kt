@@ -208,6 +208,8 @@ fun RingVisualization(
 
                 val isTodayMinute = snapshot.scope == com.example.model.TimeScope.TODAY &&
                     snapshot.density == DisplayDensity.MINUTE
+                val isHourMinute = snapshot.scope == com.example.model.TimeScope.HOUR &&
+                    snapshot.density == DisplayDensity.MINUTE
                 // Decide tick density so ultra-dense scopes stay refined and meaningful
                 val maxVisibleTicks = 370
                 val tickStep = when {
@@ -225,6 +227,7 @@ fun RingVisualization(
 
                     val isMajor = when {
                         isTodayMinute -> seg.indexInGroup == 0
+                        isHourMinute -> i % 5 == 0
                         count <= 12 -> true
                         count <= 60 -> i % 4 == 0 || seg.groupIndex != segs.getOrNull(i - 1)?.groupIndex
                         else -> seg.indexInGroup == 0 || (count > 370 && i % 52 == 0)
