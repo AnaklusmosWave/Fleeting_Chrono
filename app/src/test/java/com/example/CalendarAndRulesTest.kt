@@ -173,6 +173,7 @@ class CalendarAndRulesTest {
             listOf(
                 DisplayDensity.CONTINUOUS,
                 DisplayDensity.MINUTE,
+                DisplayDensity.QUARTER_HOUR,
                 DisplayDensity.HOUR
             ),
             ViewCombinationRules.availableDensities(TimeScope.TODAY, VisualizationMode.RING)
@@ -180,6 +181,7 @@ class CalendarAndRulesTest {
         assertEquals(
             listOf(
                 DisplayDensity.MINUTE,
+                DisplayDensity.QUARTER_HOUR,
                 DisplayDensity.HOUR
             ),
             ViewCombinationRules.availableDensities(TimeScope.TODAY, VisualizationMode.GRID)
@@ -207,6 +209,18 @@ class CalendarAndRulesTest {
         assertEquals(37, cur.indexInGroup)
         assertEquals("23:59", snap.segments.last().label)
         assertTrue(snap.segments.last().rangeText.endsWith("24:00"))
+
+        val qSnap = TimeCalendarEngine.buildSnapshot(
+            nowMillis = utcMillis(2026, 12, 24, 9, 37),
+            scope = TimeScope.TODAY,
+            density = DisplayDensity.QUARTER_HOUR,
+            lifeConfig = LifeConfig(),
+            timeZone = utc
+        )
+        assertEquals(96, qSnap.totalUnitCount)
+        assertEquals(9 * 4 + 2, qSnap.currentSegmentIndex)
+        assertEquals("3刻", qSnap.segments[qSnap.currentSegmentIndex].shortLabel)
+        assertTrue(qSnap.segments.last().rangeText.endsWith("24:00"))
     }
 
     @Test

@@ -134,9 +134,11 @@ fun RingVisualization(
             val minDim = minOf(size.width, size.height)
             val cx = size.width / 2f
             val cy = size.height / 2f
+            val isWeekHour = snapshot.scope == com.example.model.TimeScope.WEEK &&
+                snapshot.density == DisplayDensity.HOUR
             val showLabels = showScaleLabels &&
-                snapshot.segments.size in 2..12 &&
-                snapshot.density != DisplayDensity.CONTINUOUS
+                snapshot.density != DisplayDensity.CONTINUOUS &&
+                (snapshot.segments.size in 2..12 || isWeekHour)
             val hasOuterTicks = snapshot.segments.isNotEmpty() && snapshot.density != DisplayDensity.CONTINUOUS
 
             val ringRadius = minDim * when {
@@ -221,7 +223,7 @@ fun RingVisualization(
                 // Decide tick density so ultra-dense scopes stay refined and meaningful
                 val maxVisibleTicks = 370
                 val tickStep = when {
-                    isTodayMinute -> 15 // Quarter-hour ticks on 24h dial
+                    isTodayMinute -> 5 // 5-minute ticks (288 ticks around 24h dial)
                     count <= maxVisibleTicks -> 1
                     count <= 1200 -> 4
                     else -> 13 // Every quarter of a life year on outer dial
@@ -289,23 +291,39 @@ fun RingVisualization(
 
                     // Outer horological tick mark
                     val tickStart = outerEdge + strokeWidth * 0.30f
-                    val tickLen = if (isMajor) strokeWidth * 0.62f else strokeWidth * 0.30f
+                    val isQuarterHour = isTodayMinute && !isMajor && i % 15 == 0
+                    val tickLen = when {
+                        isTodayMinute && isMajor -> strokeWidth * 0.68f
+                        isQuarterHour -> strokeWidth * 0.42f
+                        isTodayMinute -> strokeWidth * 0.26f
+                        isMajor -> strokeWidth * 0.62f
+                        else -> strokeWidth * 0.30f
+                    }
                     val isSelected = i == inspectedSegmentIndex
                     val tickColor = when {
                         isSelected -> palette.selectedHighlight
-                        isMajor -> palette.inkSecondary.copy(alpha = 0.75f)
-                        else -> palette.inkMuted.copy(alpha = 0.42f)
+                        isMajor -> palette.inkSecondary.copy(alpha = if (isTodayMinute) 0.80f else 0.75f)
+                        isQuarterHour -> palette.inkSecondary.copy(alpha = 0.56f)
+                        else -> palette.inkMuted.copy(alpha = if (isTodayMinute) 0.38f else 0.42f)
+                    }
+                    val tickStroke = when {
+                        isSelected -> 1.3.dp.toPx()
+                        isTodayMinute && isMajor -> 1.35.dp.toPx()
+                        isQuarterHour -> 0.95.dp.toPx()
+                        isTodayMinute -> 0.65.dp.toPx()
+                        isMajor -> 1.3.dp.toPx()
+                        else -> 0.75.dp.toPx()
                     }
                     drawLine(
                         color = tickColor,
                         start = Offset(cx + cosA * tickStart, cy + sinA * tickStart),
                         end = Offset(cx + cosA * (tickStart + tickLen), cy + sinA * (tickStart + tickLen)),
-                        strokeWidth = if (isMajor || isSelected) 1.3.dp.toPx() else 0.75.dp.toPx(),
+                        strokeWidth = tickStroke,
                         cap = StrokeCap.Round
                     )
                 }
 
-                // Draw crisp outer labels for sparse views (quarters, months, days of week)
+                // Draw crisp outer labels for sparse views (quarters, months, days of week) and WEEK+HOUR
                 if (showLabels) {
                     val labelRadius = outerEdge + strokeWidth * 1.35f
                     labelPaint.textSize = (minDim * 0.036f).coerceIn(10.dp.toPx(), 13.dp.toPx())
@@ -313,17 +331,37 @@ fun RingVisualization(
                     val fm = labelPaint.fontMetrics
                     val vOffset = -(fm.ascent + fm.descent) / 2f
 
-                    segs.forEachIndexed { idx, seg ->
-                        val midFrac = (seg.startFraction + seg.endFraction) / 2f
-                        val angleRad = (-90.0 + midFrac * 360.0) * PI / 180.0
-                        val lx = cx + cos(angleRad).toFloat() * labelRadius
-                        val ly = cy + sin(angleRad).toFloat() * labelRadius + vOffset
-                        val paint = if (idx == snapshot.currentSegmentIndex || idx == inspectedSegmentIndex) {
-                            activeLabelPaint
-                        } else {
-                            labelPaint
+                    if (isWeekHour) {
+                        val currentGroup = segs.getOrNull(snapshot.currentSegmentIndex)?.groupIndex
+                        val inspectedGroup = inspectedSegmentIndex?.let { segs.getOrNull(it)?.groupIndex }
+                        segs.groupBy { it.groupIndex }.forEach { (groupIdx, daySegs) ->
+                            val first = daySegs.first()
+                            val last = daySegs.last()
+                            val midFrac = (first.startFraction + last.endFraction) / 2f
+                            val angleRad = (-90.0 + midFrac * 360.0) * PI / 180.0
+                            val lx = cx + cos(angleRad).toFloat() * labelRadius
+                            val ly = cy + sin(angleRad).toFloat() * labelRadius + vOffset
+                            val paint = if (groupIdx == currentGroup || groupIdx == inspectedGroup) {
+                                activeLabelPaint
+                            } else {
+                                labelPaint
+                            }
+                            val dayLabel = if (first.groupLabel.startsWith("週")) first.groupLabel else "週${first.groupLabel}"
+                            drawContext.canvas.nativeCanvas.drawText(dayLabel, lx, ly, paint)
                         }
-                        drawContext.canvas.nativeCanvas.drawText(seg.shortLabel, lx, ly, paint)
+                    } else {
+                        segs.forEachIndexed { idx, seg ->
+                            val midFrac = (seg.startFraction + seg.endFraction) / 2f
+                            val angleRad = (-90.0 + midFrac * 360.0) * PI / 180.0
+                            val lx = cx + cos(angleRad).toFloat() * labelRadius
+                            val ly = cy + sin(angleRad).toFloat() * labelRadius + vOffset
+                            val paint = if (idx == snapshot.currentSegmentIndex || idx == inspectedSegmentIndex) {
+                                activeLabelPaint
+                            } else {
+                                labelPaint
+                            }
+                            drawContext.canvas.nativeCanvas.drawText(seg.shortLabel, lx, ly, paint)
+                        }
                     }
                 }
             }

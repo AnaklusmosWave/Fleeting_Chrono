@@ -107,6 +107,7 @@ private fun computeGridPlan(snapshot: TimeSnapshot, showScaleLabels: Boolean): G
     val cols = when {
         snapshot.scope == TimeScope.HOUR && snapshot.density == DisplayDensity.QUARTER_HOUR -> 2  // 2 × 2 = 4 刻
         snapshot.scope == TimeScope.HOUR && snapshot.density == DisplayDensity.MINUTE -> 10        // 6 × 10 = 60 minutes
+        snapshot.scope == TimeScope.TODAY && snapshot.density == DisplayDensity.QUARTER_HOUR -> 8  // 12 × 8 = 96 刻 (2h/row)
         snapshot.scope == TimeScope.TODAY && snapshot.density == DisplayDensity.HOUR -> 6          // 6 × 4 = 24
         snapshot.scope == TimeScope.WEEK && snapshot.density == DisplayDensity.DAY -> 7            // 7 × 1
         snapshot.scope == TimeScope.MONTH && snapshot.density == DisplayDensity.WEEK -> count.coerceIn(4, 6)
@@ -125,11 +126,21 @@ private fun computeGridPlan(snapshot: TimeSnapshot, showScaleLabels: Boolean): G
     for (i in segs.indices) {
         cells.add(GridCellGeom(i, i / cols, i % cols))
     }
+    val isTodayQuarterHour = snapshot.scope == TimeScope.TODAY &&
+        snapshot.density == DisplayDensity.QUARTER_HOUR
+    val rowLabels = if (isTodayQuarterHour) {
+        List(rows) { r ->
+            val h = r * 2
+            if (h < 10) "0$h" else "$h"
+        }
+    } else {
+        emptyList()
+    }
     return GridLayoutPlan(
         rows = rows,
         cols = cols,
-        hasRowLabels = false,
-        rowLabels = emptyList(),
+        hasRowLabels = showScaleLabels && rowLabels.isNotEmpty(),
+        rowLabels = rowLabels,
         cells = cells,
         showCellText = showScaleLabels && count <= 31,
         isUltraDense = count >= 800

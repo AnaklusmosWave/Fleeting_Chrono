@@ -454,6 +454,37 @@ object TimeCalendarEngine {
                     }
                     SegmentBuildResult(list, groupCount = 24, maxColumns = 60)
                 }
+                DisplayDensity.QUARTER_HOUR -> {
+                    val list = ArrayList<TimeSegment>(96)
+                    val datePrefix = today.formatMonthDay()
+                    var idx = 0
+                    for (h in 0 until 24) {
+                        val hStart = startOfHourMillis(today, h, timeZone)
+                        val hEnd = if (h == 23) scopeEndMillis else startOfHourMillis(today, h + 1, timeZone)
+                        val hSpan = max(1L, hEnd - hStart)
+                        val hStr = twoDigit(h)
+                        val nextHStr = if (h == 23) "24" else twoDigit(h + 1)
+                        val groupLabel = if (h % 3 == 0) hStr else ""
+                        for (q in 0 until 4) {
+                            val startMs = hStart + (hSpan * q) / 4L
+                            val endMs = if (q == 3) hEnd else hStart + (hSpan * (q + 1)) / 4L
+                            val startMinStr = twoDigit(q * 15)
+                            val endLabel = if (q == 3) "$nextHStr:00" else "$hStr:${twoDigit((q + 1) * 15)}"
+                            list += makeSegment(
+                                index = idx++,
+                                label = "$hStr:$startMinStr · 第 ${q + 1} 刻",
+                                shortLabel = "${q + 1}刻",
+                                rangeText = "$datePrefix $hStr:$startMinStr – $endLabel",
+                                startMs = startMs,
+                                endMs = endMs,
+                                groupIndex = h,
+                                groupLabel = groupLabel,
+                                indexInGroup = q
+                            )
+                        }
+                    }
+                    SegmentBuildResult(list, groupCount = 24, maxColumns = 4)
+                }
                 DisplayDensity.HOUR -> {
                     // 24 hours
                     val list = ArrayList<TimeSegment>(24)

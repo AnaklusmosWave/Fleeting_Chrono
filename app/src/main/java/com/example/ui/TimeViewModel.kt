@@ -150,6 +150,7 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
         }
         TimeScope.TODAY -> when (density) {
             DisplayDensity.MINUTE -> 1440
+            DisplayDensity.QUARTER_HOUR -> 96
             DisplayDensity.HOUR -> 24
             else -> 1
         }

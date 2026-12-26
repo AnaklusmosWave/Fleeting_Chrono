@@ -155,6 +155,7 @@ object ViewCombinationRules {
             TimeScope.TODAY -> listOf(
                 DisplayDensity.CONTINUOUS,
                 DisplayDensity.MINUTE,
+                DisplayDensity.QUARTER_HOUR,
                 DisplayDensity.HOUR
             )
             TimeScope.WEEK -> listOf(
