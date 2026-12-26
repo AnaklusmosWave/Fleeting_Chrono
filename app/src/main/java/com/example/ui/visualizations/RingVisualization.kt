@@ -136,9 +136,11 @@ fun RingVisualization(
             val cy = size.height / 2f
             val isWeekHour = snapshot.scope == com.example.model.TimeScope.WEEK &&
                 snapshot.density == DisplayDensity.HOUR
+            val isMonthDay = snapshot.scope == com.example.model.TimeScope.MONTH &&
+                snapshot.density == DisplayDensity.DAY
             val showLabels = showScaleLabels &&
                 snapshot.density != DisplayDensity.CONTINUOUS &&
-                (snapshot.segments.size in 2..12 || isWeekHour)
+                (snapshot.segments.size in 2..12 || isWeekHour || isMonthDay)
             val hasOuterTicks = snapshot.segments.isNotEmpty() && snapshot.density != DisplayDensity.CONTINUOUS
 
             val ringRadius = minDim * when {
@@ -214,10 +216,10 @@ fun RingVisualization(
 
                 val isTodayMinute = snapshot.scope == com.example.model.TimeScope.TODAY &&
                     snapshot.density == DisplayDensity.MINUTE
+                val isTodayHour = snapshot.scope == com.example.model.TimeScope.TODAY &&
+                    snapshot.density == DisplayDensity.HOUR
                 val isHourMinute = snapshot.scope == com.example.model.TimeScope.HOUR &&
                     snapshot.density == DisplayDensity.MINUTE
-                val isMonthDay = snapshot.scope == com.example.model.TimeScope.MONTH &&
-                    snapshot.density == DisplayDensity.DAY
                 val isMonthWeek = snapshot.scope == com.example.model.TimeScope.MONTH &&
                     snapshot.density == DisplayDensity.WEEK
                 // Decide tick density so ultra-dense scopes stay refined and meaningful
@@ -260,6 +262,7 @@ fun RingVisualization(
 
                     val isMajor = when {
                         isTodayMinute -> seg.indexInGroup == 0
+                        isTodayHour -> i % 6 == 0
                         isHourMinute -> i % 5 == 0
                         isMonthDay -> i == 0 || seg.groupIndex != segs.getOrNull(i - 1)?.groupIndex
                         count <= 12 -> true
@@ -269,15 +272,16 @@ fun RingVisualization(
 
                     // Thin hairline cutting through the ring for coarser subdivisions
                     if (count <= 60) {
+                        val hasCardinalCut = isMonthDay || isTodayHour
                         val cutWidth = when {
-                            isMonthDay && isMajor -> 1.25.dp.toPx()
-                            isMonthDay -> 0.55.dp.toPx()
+                            hasCardinalCut && isMajor -> 1.25.dp.toPx()
+                            hasCardinalCut -> 0.55.dp.toPx()
                             count <= 12 -> 1.5.dp.toPx()
                             else -> 0.75.dp.toPx()
                         }
                         val cutAlpha = when {
-                            isMonthDay && isMajor -> 0.88f
-                            isMonthDay -> 0.45f
+                            hasCardinalCut && isMajor -> 0.88f
+                            hasCardinalCut -> 0.45f
                             count <= 12 -> 0.92f
                             else -> 0.65f
                         }
@@ -331,12 +335,12 @@ fun RingVisualization(
                     val fm = labelPaint.fontMetrics
                     val vOffset = -(fm.ascent + fm.descent) / 2f
 
-                    if (isWeekHour) {
+                    if (isWeekHour || isMonthDay) {
                         val currentGroup = segs.getOrNull(snapshot.currentSegmentIndex)?.groupIndex
                         val inspectedGroup = inspectedSegmentIndex?.let { segs.getOrNull(it)?.groupIndex }
-                        segs.groupBy { it.groupIndex }.forEach { (groupIdx, daySegs) ->
-                            val first = daySegs.first()
-                            val last = daySegs.last()
+                        segs.groupBy { it.groupIndex }.forEach { (groupIdx, groupSegs) ->
+                            val first = groupSegs.first()
+                            val last = groupSegs.last()
                             val midFrac = (first.startFraction + last.endFraction) / 2f
                             val angleRad = (-90.0 + midFrac * 360.0) * PI / 180.0
                             val lx = cx + cos(angleRad).toFloat() * labelRadius
@@ -346,8 +350,14 @@ fun RingVisualization(
                             } else {
                                 labelPaint
                             }
-                            val dayLabel = if (first.groupLabel.startsWith("週")) first.groupLabel else "週${first.groupLabel}"
-                            drawContext.canvas.nativeCanvas.drawText(dayLabel, lx, ly, paint)
+                            val groupLabel = if (isMonthDay) {
+                                "W${groupIdx + 1}"
+                            } else if (first.groupLabel.startsWith("週")) {
+                                first.groupLabel
+                            } else {
+                                "週${first.groupLabel}"
+                            }
+                            drawContext.canvas.nativeCanvas.drawText(groupLabel, lx, ly, paint)
                         }
                     } else {
                         segs.forEachIndexed { idx, seg ->

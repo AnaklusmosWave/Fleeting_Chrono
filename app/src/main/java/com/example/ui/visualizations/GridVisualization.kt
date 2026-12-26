@@ -76,7 +76,6 @@ private fun computeGridPlan(snapshot: TimeSnapshot, showScaleLabels: Boolean): G
         snapshot.scope == TimeScope.QUARTER && snapshot.density == DisplayDensity.DAY -> true   // 3 months × up to 31 days
         snapshot.scope == TimeScope.WEEK && snapshot.density == DisplayDensity.HOUR -> true     // 7 days × 24 hours
         snapshot.scope == TimeScope.LIFE && snapshot.density == DisplayDensity.WEEK -> true     // age rows × 52 weeks
-        snapshot.scope == TimeScope.LIFE && snapshot.density == DisplayDensity.MONTH -> true    // age rows × 12 months
         else -> false
     }
 
@@ -119,6 +118,7 @@ private fun computeGridPlan(snapshot: TimeSnapshot, showScaleLabels: Boolean): G
         snapshot.scope == TimeScope.YEAR && snapshot.density == DisplayDensity.WEEK -> 10          // ~6 rows × 10 cols
         snapshot.scope == TimeScope.LIFE && snapshot.density == DisplayDensity.YEAR -> 10          // Decade rows!
         snapshot.scope == TimeScope.LIFE && snapshot.density == DisplayDensity.QUARTER -> 16       // 4 years per row
+        snapshot.scope == TimeScope.LIFE && snapshot.density == DisplayDensity.MONTH -> 24         // 2 years per row
         else -> 10
     }
     val rows = ceil(count / cols.toFloat()).toInt().coerceAtLeast(1)
@@ -128,13 +128,18 @@ private fun computeGridPlan(snapshot: TimeSnapshot, showScaleLabels: Boolean): G
     }
     val isTodayQuarterHour = snapshot.scope == TimeScope.TODAY &&
         snapshot.density == DisplayDensity.QUARTER_HOUR
-    val rowLabels = if (isTodayQuarterHour) {
-        List(rows) { r ->
+    val isLifeMonth = snapshot.scope == TimeScope.LIFE &&
+        snapshot.density == DisplayDensity.MONTH
+    val rowLabels = when {
+        isTodayQuarterHour -> List(rows) { r ->
             val h = r * 2
             if (h < 10) "0$h" else "$h"
         }
-    } else {
-        emptyList()
+        isLifeMonth -> List(rows) { r ->
+            val age = r * 2
+            if (age % 10 == 0) "$age" else ""
+        }
+        else -> emptyList()
     }
     return GridLayoutPlan(
         rows = rows,
