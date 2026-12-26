@@ -261,4 +261,10 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
             repository.saveSettings(lifeConfig, weekStartDay)
         }
     }
+
+    fun setShowScaleLabels(show: Boolean) {
+        viewModelScope.launch {
+            repository.saveShowScaleLabels(show)
+        }
+    }
 }

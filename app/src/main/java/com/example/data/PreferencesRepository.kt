@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -35,6 +36,7 @@ class PreferencesRepository(private val context: Context) {
         val BIRTH_DAY = intPreferencesKey("birth_day")
         val EXPECTANCY = intPreferencesKey("life_expectancy")
         val WEEK_START_DAY = stringPreferencesKey("week_start_day")
+        val SHOW_SCALE_LABELS = booleanPreferencesKey("show_scale_labels")
     }
 
     val preferencesFlow: Flow<TimePreferences> = context.timePreferencesDataStore.data.map { prefs ->
@@ -60,6 +62,8 @@ class PreferencesRepository(private val context: Context) {
             runCatching { WeekStartDay.valueOf(name) }.getOrNull()
         } ?: WeekStartDay.MONDAY
 
+        val showScaleLabels = prefs[Keys.SHOW_SCALE_LABELS] ?: true
+
         val birthYear = (prefs[Keys.BIRTH_YEAR] ?: 1995).coerceIn(1900, 2100)
         val birthMonth = (prefs[Keys.BIRTH_MONTH] ?: 6).coerceIn(1, 12)
         val birthDay = (prefs[Keys.BIRTH_DAY] ?: 15).coerceIn(1, 31)
@@ -72,6 +76,7 @@ class PreferencesRepository(private val context: Context) {
             density = resolvedDensity,
             themeMode = themeMode,
             weekStartDay = weekStartDay,
+            showScaleLabels = showScaleLabels,
             lifeConfig = LifeConfig(
                 birthDate = SimpleDate(birthYear, birthMonth, birthDay),
                 expectancyYears = expectancy
@@ -121,6 +126,12 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.BIRTH_DAY] = lifeConfig.birthDate.day
             prefs[Keys.EXPECTANCY] = lifeConfig.clampedExpectancy
             prefs[Keys.WEEK_START_DAY] = weekStartDay.name
+        }
+    }
+
+    suspend fun saveShowScaleLabels(show: Boolean) {
+        context.timePreferencesDataStore.edit { prefs ->
+            prefs[Keys.SHOW_SCALE_LABELS] = show
         }
     }
 }

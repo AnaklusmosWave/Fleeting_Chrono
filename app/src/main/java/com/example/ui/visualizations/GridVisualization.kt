@@ -63,7 +63,7 @@ private data class GridLayoutPlan(
     val isUltraDense: Boolean
 )
 
-private fun computeGridPlan(snapshot: TimeSnapshot): GridLayoutPlan {
+private fun computeGridPlan(snapshot: TimeSnapshot, showScaleLabels: Boolean): GridLayoutPlan {
     val segs = snapshot.segments
     val count = segs.size
     if (count == 0) {
@@ -95,7 +95,7 @@ private fun computeGridPlan(snapshot: TimeSnapshot): GridLayoutPlan {
         return GridLayoutPlan(
             rows = rows,
             cols = cols,
-            hasRowLabels = labels.any { it.isNotEmpty() },
+            hasRowLabels = showScaleLabels && labels.any { it.isNotEmpty() },
             rowLabels = labels,
             cells = cells,
             showCellText = false,
@@ -131,7 +131,7 @@ private fun computeGridPlan(snapshot: TimeSnapshot): GridLayoutPlan {
         hasRowLabels = false,
         rowLabels = emptyList(),
         cells = cells,
-        showCellText = count <= 31,
+        showCellText = showScaleLabels && count <= 31,
         isUltraDense = count >= 800
     )
 }
@@ -141,13 +141,14 @@ fun GridVisualization(
     snapshot: TimeSnapshot,
     inspectedSegmentIndex: Int?,
     onSelectSegment: (Int?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showScaleLabels: Boolean = true
 ) {
     val palette = LocalSuiShiPalette.current
     val currentInspected by rememberUpdatedState(inspectedSegmentIndex)
     val density = LocalDensity.current
-    val plan = remember(snapshot.scope, snapshot.density, snapshot.segments.size, snapshot.gridGroupCount) {
-        computeGridPlan(snapshot)
+    val plan = remember(snapshot.scope, snapshot.density, snapshot.segments.size, snapshot.gridGroupCount, showScaleLabels) {
+        computeGridPlan(snapshot, showScaleLabels)
     }
 
     // Subtle soft breathing motion strictly for the live partial-fill edge of the current cell

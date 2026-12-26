@@ -59,6 +59,7 @@ fun SuiShiScreen(
     onSelectMode: (VisualizationMode) -> Unit,
     onSelectScope: (TimeScope) -> Unit,
     onSelectDensity: (DisplayDensity) -> Unit,
+    onSetShowScaleLabels: (Boolean) -> Unit,
     onSelectSegment: (Int?) -> Unit,
     onToggleControls: () -> Unit,
     onOpenLifeSettings: () -> Unit,
@@ -108,6 +109,7 @@ fun SuiShiScreen(
                         VisualizationStage(
                             mode = prefs.mode,
                             snapshot = snapshot,
+                            showScaleLabels = prefs.showScaleLabels,
                             inspectedSegmentIndex = uiState.inspectedSegmentIndex,
                             onSelectSegment = onSelectSegment
                         )
@@ -147,6 +149,7 @@ fun SuiShiScreen(
                         onSelectMode = onSelectMode,
                         onSelectScope = onSelectScope,
                         onSelectDensity = onSelectDensity,
+                        onSelectShowScaleLabels = onSetShowScaleLabels,
                         onOpenLifeSettings = onOpenLifeSettings
                     )
                 }
@@ -189,6 +192,7 @@ fun SuiShiScreen(
                         VisualizationStage(
                             mode = prefs.mode,
                             snapshot = snapshot,
+                            showScaleLabels = prefs.showScaleLabels,
                             inspectedSegmentIndex = uiState.inspectedSegmentIndex,
                             onSelectSegment = onSelectSegment
                         )
@@ -243,6 +247,7 @@ fun SuiShiScreen(
                 onSelectMode = onSelectMode,
                 onSelectScope = onSelectScope,
                 onSelectDensity = onSelectDensity,
+                onSelectShowScaleLabels = onSetShowScaleLabels,
                 onOpenLifeSettings = onOpenLifeSettings
             )
         }
@@ -351,6 +356,7 @@ private fun GridHeadlineSummary(snapshot: com.example.model.TimeSnapshot) {
 private fun VisualizationStage(
     mode: VisualizationMode,
     snapshot: com.example.model.TimeSnapshot,
+    showScaleLabels: Boolean,
     inspectedSegmentIndex: Int?,
     onSelectSegment: (Int?) -> Unit
 ) {
@@ -363,17 +369,20 @@ private fun VisualizationStage(
             VisualizationMode.RING -> RingVisualization(
                 snapshot = snapshot,
                 inspectedSegmentIndex = inspectedSegmentIndex,
-                onSelectSegment = onSelectSegment
+                onSelectSegment = onSelectSegment,
+                showScaleLabels = showScaleLabels
             )
             VisualizationMode.HOURGLASS -> HourglassVisualization(
                 snapshot = snapshot,
                 inspectedSegmentIndex = inspectedSegmentIndex,
-                onSelectSegment = onSelectSegment
+                onSelectSegment = onSelectSegment,
+                showScaleLabels = showScaleLabels
             )
             VisualizationMode.GRID -> GridVisualization(
                 snapshot = snapshot,
                 inspectedSegmentIndex = inspectedSegmentIndex,
-                onSelectSegment = onSelectSegment
+                onSelectSegment = onSelectSegment,
+                showScaleLabels = showScaleLabels
             )
         }
     }

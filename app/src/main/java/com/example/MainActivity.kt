@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
                     onSelectMode = viewModel::selectMode,
                     onSelectScope = viewModel::selectScope,
                     onSelectDensity = viewModel::selectDensity,
+                    onSetShowScaleLabels = viewModel::setShowScaleLabels,
                     onSelectSegment = viewModel::setInspectedSegment,
                     onToggleControls = viewModel::toggleControlsExpanded,
                     onOpenLifeSettings = viewModel::openLifeDialog,

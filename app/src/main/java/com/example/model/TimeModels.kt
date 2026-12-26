@@ -83,6 +83,7 @@ data class TimePreferences(
     val density: DisplayDensity = DisplayDensity.CONTINUOUS,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
+    val showScaleLabels: Boolean = true,
     val lifeConfig: LifeConfig = LifeConfig()
 )
 

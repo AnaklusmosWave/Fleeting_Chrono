@@ -53,6 +53,7 @@ fun ControlDock(
     onSelectMode: (VisualizationMode) -> Unit,
     onSelectScope: (TimeScope) -> Unit,
     onSelectDensity: (DisplayDensity) -> Unit,
+    onSelectShowScaleLabels: (Boolean) -> Unit,
     onOpenLifeSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -76,6 +77,7 @@ fun ControlDock(
                 onSelectMode = onSelectMode,
                 onSelectScope = onSelectScope,
                 onSelectDensity = onSelectDensity,
+                onSelectShowScaleLabels = onSelectShowScaleLabels,
                 onOpenLifeSettings = onOpenLifeSettings,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -123,6 +125,7 @@ fun ControlBottomSheet(
     onSelectMode: (VisualizationMode) -> Unit,
     onSelectScope: (TimeScope) -> Unit,
     onSelectDensity: (DisplayDensity) -> Unit,
+    onSelectShowScaleLabels: (Boolean) -> Unit,
     onOpenLifeSettings: () -> Unit
 ) {
     val palette = LocalSuiShiPalette.current
@@ -145,6 +148,7 @@ fun ControlBottomSheet(
             onSelectMode = onSelectMode,
             onSelectScope = onSelectScope,
             onSelectDensity = onSelectDensity,
+            onSelectShowScaleLabels = onSelectShowScaleLabels,
             onOpenLifeSettings = {
                 onDismiss()
                 onOpenLifeSettings()
@@ -166,6 +170,7 @@ private fun ControlPanelContent(
     onSelectMode: (VisualizationMode) -> Unit,
     onSelectScope: (TimeScope) -> Unit,
     onSelectDensity: (DisplayDensity) -> Unit,
+    onSelectShowScaleLabels: (Boolean) -> Unit,
     onOpenLifeSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -285,6 +290,36 @@ private fun ControlPanelContent(
                         modifier = Modifier.testTag("density_${density.name.lowercase()}")
                     )
                 }
+            }
+        }
+
+        // 4. 刻度文字 (Show / Hide tick, row, and cell text labels across visualizations)
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = "刻度文字",
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.inkMuted
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuietChipButton(
+                    label = "顯示",
+                    selected = preferences.showScaleLabels,
+                    onClick = { onSelectShowScaleLabels(true) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("scale_labels_show")
+                )
+                QuietChipButton(
+                    label = "隱藏",
+                    selected = !preferences.showScaleLabels,
+                    onClick = { onSelectShowScaleLabels(false) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("scale_labels_hide")
+                )
             }
         }
     }

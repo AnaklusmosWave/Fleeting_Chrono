@@ -143,7 +143,8 @@ fun HourglassVisualization(
     snapshot: TimeSnapshot,
     inspectedSegmentIndex: Int?,
     onSelectSegment: (Int?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showScaleLabels: Boolean = true
 ) {
     val palette = LocalSuiShiPalette.current
     val currentInspected by rememberUpdatedState(inspectedSegmentIndex)
@@ -273,7 +274,7 @@ fun HourglassVisualization(
                 val w = size.width
                 val h = size.height
                 val cx = w / 2f
-                val maxBulbHalfW = if (useGraduations) w * 0.34f else w * 0.38f
+                val maxBulbHalfW = if (useGraduations && showScaleLabels) w * 0.34f else w * 0.38f
                 val capH = h * 0.036f
                 val capW = maxBulbHalfW * 2.26f
                 val chamberTop = capH + h * 0.018f
@@ -508,18 +509,20 @@ fun HourglassVisualization(
                         }
 
                         // Label neatly outside right wall of bottom bulb (for sparse counts)
-                        val midFrac = (seg.startFraction + seg.endFraction) / 2f
-                        val midU = HourglassGeometry.bottomLevelFromBase(midFrac)
-                        val yMid = chamberBottom - midU * halfH
-                        val rightWall = cx + HourglassGeometry.halfWidthNorm(1f - midU) * maxBulbHalfW
-                        val paint = if (isSel || isCur) activeLabelPaint else labelPaint
-                        if (segs.size <= 6 || idx % 2 == 0 || isSel || isCur) {
-                            drawContext.canvas.nativeCanvas.drawText(
-                                seg.shortLabel,
-                                rightWall + 7.dp.toPx(),
-                                yMid + vOff,
-                                paint
-                            )
+                        if (showScaleLabels) {
+                            val midFrac = (seg.startFraction + seg.endFraction) / 2f
+                            val midU = HourglassGeometry.bottomLevelFromBase(midFrac)
+                            val yMid = chamberBottom - midU * halfH
+                            val rightWall = cx + HourglassGeometry.halfWidthNorm(1f - midU) * maxBulbHalfW
+                            val paint = if (isSel || isCur) activeLabelPaint else labelPaint
+                            if (segs.size <= 6 || idx % 2 == 0 || isSel || isCur) {
+                                drawContext.canvas.nativeCanvas.drawText(
+                                    seg.shortLabel,
+                                    rightWall + 7.dp.toPx(),
+                                    yMid + vOff,
+                                    paint
+                                )
+                            }
                         }
                     }
                 }

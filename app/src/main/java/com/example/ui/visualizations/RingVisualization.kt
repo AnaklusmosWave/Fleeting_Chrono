@@ -49,7 +49,8 @@ fun RingVisualization(
     snapshot: TimeSnapshot,
     inspectedSegmentIndex: Int?,
     onSelectSegment: (Int?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showScaleLabels: Boolean = true
 ) {
     val palette = LocalSuiShiPalette.current
     val currentInspected by rememberUpdatedState(inspectedSegmentIndex)
@@ -133,7 +134,9 @@ fun RingVisualization(
             val minDim = minOf(size.width, size.height)
             val cx = size.width / 2f
             val cy = size.height / 2f
-            val showLabels = snapshot.segments.size in 2..12 && snapshot.density != DisplayDensity.CONTINUOUS
+            val showLabels = showScaleLabels &&
+                snapshot.segments.size in 2..12 &&
+                snapshot.density != DisplayDensity.CONTINUOUS
             val hasOuterTicks = snapshot.segments.isNotEmpty() && snapshot.density != DisplayDensity.CONTINUOUS
 
             val ringRadius = minDim * when {
