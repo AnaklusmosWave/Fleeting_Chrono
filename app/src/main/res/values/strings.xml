@@ -15,6 +15,7 @@
     <string name="density_label">顯示密度</string>
     <string name="density_continuous">連續</string>
     <string name="density_minute">分</string>
+    <string name="density_quarter_hour">刻</string>
     <string name="density_hour">時</string>
     <string name="density_day">日</string>
     <string name="density_week">週</string>

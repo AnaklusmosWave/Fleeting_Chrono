@@ -105,6 +105,7 @@ private fun computeGridPlan(snapshot: TimeSnapshot): GridLayoutPlan {
 
     // Non-grouped clean matrices
     val cols = when {
+        snapshot.scope == TimeScope.HOUR && snapshot.density == DisplayDensity.QUARTER_HOUR -> 2  // 2 × 2 = 4 刻
         snapshot.scope == TimeScope.HOUR && snapshot.density == DisplayDensity.MINUTE -> 10        // 6 × 10 = 60 minutes
         snapshot.scope == TimeScope.TODAY && snapshot.density == DisplayDensity.HOUR -> 6          // 6 × 4 = 24
         snapshot.scope == TimeScope.WEEK && snapshot.density == DisplayDensity.DAY -> 7            // 7 × 1

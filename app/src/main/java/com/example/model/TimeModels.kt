@@ -27,7 +27,13 @@ enum class DisplayDensity(val label: String) {
     WEEK("週"),
     DAY("日"),
     HOUR("時"),
+    QUARTER_HOUR("刻"),
     MINUTE("分")
+}
+
+enum class WeekStartDay(val label: String) {
+    MONDAY("週一"),
+    SUNDAY("週日")
 }
 
 enum class ThemeMode(val label: String) {
@@ -76,6 +82,7 @@ data class TimePreferences(
     val scope: TimeScope = TimeScope.YEAR,
     val density: DisplayDensity = DisplayDensity.CONTINUOUS,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
     val lifeConfig: LifeConfig = LifeConfig()
 )
 
@@ -141,7 +148,8 @@ object ViewCombinationRules {
         val base = when (scope) {
             TimeScope.HOUR -> listOf(
                 DisplayDensity.CONTINUOUS,
-                DisplayDensity.MINUTE
+                DisplayDensity.MINUTE,
+                DisplayDensity.QUARTER_HOUR
             )
             TimeScope.TODAY -> listOf(
                 DisplayDensity.CONTINUOUS,
@@ -218,6 +226,7 @@ object ViewCombinationRules {
     fun hourglassUsesGraduationLines(scope: TimeScope, density: DisplayDensity): Boolean {
         return when (density) {
             DisplayDensity.CONTINUOUS -> false
+            DisplayDensity.QUARTER_HOUR -> scope == TimeScope.HOUR
             DisplayDensity.QUARTER -> scope == TimeScope.YEAR
             DisplayDensity.MONTH -> scope == TimeScope.YEAR || scope == TimeScope.QUARTER
             DisplayDensity.WEEK -> scope == TimeScope.MONTH

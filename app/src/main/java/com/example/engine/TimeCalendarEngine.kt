@@ -7,6 +7,7 @@ import com.example.model.SimpleDate
 import com.example.model.TimeScope
 import com.example.model.TimeSegment
 import com.example.model.TimeSnapshot
+import com.example.model.WeekStartDay
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.floor
@@ -74,6 +75,18 @@ object TimeCalendarEngine {
         return (mod + 1).toInt()
     }
 
+    /** Returns 1 (Sunday) .. 7 (Saturday). */
+    fun dayOfWeekSun1(date: SimpleDate): Int = (dayOfWeekMon1(date) % 7) + 1
+
+    /** Returns 0 (first day of week) .. 6 (last day of week) under the selected weekStartDay. */
+    private fun dayOffsetInWeek(date: SimpleDate, weekStartDay: WeekStartDay): Int =
+        when (weekStartDay) {
+            WeekStartDay.MONDAY -> dayOfWeekMon1(date) - 1
+            WeekStartDay.SUNDAY -> dayOfWeekSun1(date) - 1
+        }
+
+    private fun weekdayName(date: SimpleDate): String = WEEKDAY_NAMES_CN[dayOfWeekMon1(date) - 1]
+
     fun addDays(date: SimpleDate, days: Long): SimpleDate =
         fromEpochDay(toEpochDay(date.year, date.month, date.day) + days)
 
@@ -103,6 +116,25 @@ object TimeCalendarEngine {
         return addDays(jan4, -(dow - 1).toLong())
     }
 
+    /**
+     * Week 1 start date containing Jan 4 under the selected weekStartDay (always 52 or 53 weeks/year).
+     */
+    fun week1Start(year: Int, weekStartDay: WeekStartDay): SimpleDate {
+        if (weekStartDay == WeekStartDay.MONDAY) return isoWeek1Start(year)
+        val jan4 = SimpleDate(year, 1, 4)
+        return addDays(jan4, -dayOffsetInWeek(jan4, weekStartDay).toLong())
+    }
+
+    fun weeksInYear(year: Int, weekStartDay: WeekStartDay = WeekStartDay.MONDAY): Int =
+        when (weekStartDay) {
+            WeekStartDay.MONDAY -> isoWeeksInYear(year)
+            WeekStartDay.SUNDAY -> {
+                val w1 = week1Start(year, WeekStartDay.SUNDAY)
+                val nextW1 = week1Start(year + 1, WeekStartDay.SUNDAY)
+                ((toEpochDay(nextW1.year, nextW1.month, nextW1.day) - toEpochDay(w1.year, w1.month, w1.day)) / 7L).toInt()
+            }
+        }
+
     fun startOfDayMillis(date: SimpleDate, timeZone: TimeZone): Long {
         val cal = Calendar.getInstance(timeZone)
         cal.clear()
@@ -124,7 +156,8 @@ object TimeCalendarEngine {
         scope: TimeScope,
         density: DisplayDensity,
         lifeConfig: LifeConfig,
-        timeZone: TimeZone = TimeZone.getDefault()
+        timeZone: TimeZone = TimeZone.getDefault(),
+        weekStartDay: WeekStartDay = WeekStartDay.MONDAY
     ): TimeSnapshot {
         val cal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
         val year = cal.get(Calendar.YEAR)
@@ -147,11 +180,11 @@ object TimeCalendarEngine {
                 Quadruple(today, end, "本日", "${today.formatSlash()} (${WEEKDAY_NAMES_CN[dayOfWeekMon1(today) - 1]})")
             }
             TimeScope.WEEK -> {
-                val dow = dayOfWeekMon1(today)
-                val monday = addDays(today, -(dow - 1).toLong())
-                val nextMonday = addDays(monday, 7)
-                val sunday = addDays(monday, 6)
-                Quadruple(monday, nextMonday, "本週", "${monday.formatMonthDay()} – ${sunday.formatMonthDay()}")
+                val offset = dayOffsetInWeek(today, weekStartDay)
+                val weekStart = addDays(today, -offset.toLong())
+                val nextWeekStart = addDays(weekStart, 7)
+                val weekEnd = addDays(weekStart, 6)
+                Quadruple(weekStart, nextWeekStart, "本週", "${weekStart.formatMonthDay()} – ${weekEnd.formatMonthDay()}")
             }
             TimeScope.MONTH -> {
                 val first = SimpleDate(year, month, 1)
@@ -211,7 +244,8 @@ object TimeCalendarEngine {
             scopeStartMillis = scopeStartMillis,
             scopeEndMillis = scopeEndMillis,
             lifeConfig = lifeConfig,
-            timeZone = timeZone
+            timeZone = timeZone,
+            weekStartDay = weekStartDay
         )
 
         val currentIdx = segmentBuild.segments.indexOfFirst { it.status == SegmentStatus.CURRENT }
@@ -283,7 +317,8 @@ object TimeCalendarEngine {
         scopeStartMillis: Long,
         scopeEndMillis: Long,
         lifeConfig: LifeConfig,
-        timeZone: TimeZone
+        timeZone: TimeZone,
+        weekStartDay: WeekStartDay
     ): SegmentBuildResult {
         val totalScopeMillis = max(1L, scopeEndMillis - scopeStartMillis).toDouble()
 
@@ -334,6 +369,30 @@ object TimeCalendarEngine {
 
         return when (scope) {
             TimeScope.HOUR -> when (density) {
+                DisplayDensity.QUARTER_HOUR -> {
+                    val list = ArrayList<TimeSegment>(4)
+                    val datePrefix = today.formatMonthDay()
+                    val hSpan = max(1L, scopeEndMillis - scopeStartMillis)
+                    val hStr = twoDigit(nowHour)
+                    val nextHStr = if (nowHour == 23) "24" else twoDigit(nowHour + 1)
+                    for (q in 0 until 4) {
+                        val startMs = scopeStartMillis + (hSpan * q) / 4L
+                        val endMs = if (q == 3) scopeEndMillis else scopeStartMillis + (hSpan * (q + 1)) / 4L
+                        val startMinStr = twoDigit(q * 15)
+                        val endLabel = if (q == 3) "$nextHStr:00" else "$hStr:${twoDigit((q + 1) * 15)}"
+                        list += makeSegment(
+                            index = q,
+                            label = "第 ${q + 1} 刻",
+                            shortLabel = "${q + 1}刻",
+                            rangeText = "$datePrefix $hStr:$startMinStr – $endLabel",
+                            startMs = startMs,
+                            endMs = endMs,
+                            groupIndex = 0,
+                            indexInGroup = q
+                        )
+                    }
+                    SegmentBuildResult(list, groupCount = 1, maxColumns = 2)
+                }
                 DisplayDensity.MINUTE -> {
                     val list = ArrayList<TimeSegment>(60)
                     val datePrefix = today.formatMonthDay()
@@ -426,10 +485,11 @@ object TimeCalendarEngine {
                         val next = addDays(date, 1)
                         val startMs = startOfDayMillis(date, timeZone)
                         val endMs = startOfDayMillis(next, timeZone)
+                        val dowName = weekdayName(date)
                         list += makeSegment(
                             index = d,
-                            label = "${WEEKDAY_NAMES_CN[d]} · ${date.formatShortCn()}",
-                            shortLabel = WEEKDAY_NAMES_CN[d],
+                            label = "$dowName · ${date.formatShortCn()}",
+                            shortLabel = dowName,
                             rangeText = "${date.formatSlash()} 00:00 – 24:00",
                             startMs = startMs,
                             endMs = endMs,
@@ -446,19 +506,20 @@ object TimeCalendarEngine {
                         val date = addDays(scopeStartDate, d.toLong())
                         val nextDate = addDays(date, 1)
                         val nextDayStart = startOfDayMillis(nextDate, timeZone)
+                        val dowName = weekdayName(date)
                         for (h in 0 until 24) {
                             val startMs = startOfHourMillis(date, h, timeZone)
                             val endMs = if (h == 23) nextDayStart else startOfHourMillis(date, h + 1, timeZone)
                             val endStr = if (h == 23) "24:00" else "%02d:00".format(h + 1)
                             list += makeSegment(
                                 index = idx++,
-                                label = "${WEEKDAY_NAMES_CN[d]} %02d:00".format(h),
+                                label = "$dowName %02d:00".format(h),
                                 shortLabel = "%02d".format(h),
                                 rangeText = "${date.formatSlash()} %02d:00 – $endStr".format(h),
                                 startMs = startMs,
                                 endMs = endMs,
                                 groupIndex = d,
-                                groupLabel = WEEKDAY_NAMES_CN[d].removePrefix("週"),
+                                groupLabel = dowName.removePrefix("週"),
                                 indexInGroup = h
                             )
                         }
@@ -474,9 +535,8 @@ object TimeCalendarEngine {
                     var cursor = scopeStartDate
                     var w = 1
                     while (cursor < scopeEndDateExclusive) {
-                        val dow = dayOfWeekMon1(cursor)
-                        val daysToSunday = 7 - dow
-                        val rawEndExclusive = addDays(cursor, (daysToSunday + 1).toLong())
+                        val daysToEndOfWeek = 6 - dayOffsetInWeek(cursor, weekStartDay)
+                        val rawEndExclusive = addDays(cursor, (daysToEndOfWeek + 1).toLong())
                         val endExclusive = if (rawEndExclusive > scopeEndDateExclusive) scopeEndDateExclusive else rawEndExclusive
                         val endInclusive = addDays(endExclusive, -1)
                         val startMs = startOfDayMillis(cursor, timeZone)
@@ -497,8 +557,12 @@ object TimeCalendarEngine {
                 DisplayDensity.DAY -> {
                     val days = daysInMonth(today.year, today.month)
                     val list = ArrayList<TimeSegment>(days)
+                    var weekIdx = 0
                     for (d in 1..days) {
                         val date = SimpleDate(today.year, today.month, d)
+                        if (d > 1 && dayOffsetInWeek(date, weekStartDay) == 0) {
+                            weekIdx++
+                        }
                         val next = addDays(date, 1)
                         val dowName = WEEKDAY_NAMES_CN[dayOfWeekMon1(date) - 1]
                         list += makeSegment(
@@ -507,10 +571,12 @@ object TimeCalendarEngine {
                             shortLabel = "$d",
                             rangeText = "${date.formatSlash()} 00:00 – 24:00",
                             startMs = startOfDayMillis(date, timeZone),
-                            endMs = startOfDayMillis(next, timeZone)
+                            endMs = startOfDayMillis(next, timeZone),
+                            groupIndex = weekIdx,
+                            indexInGroup = d - 1
                         )
                     }
-                    SegmentBuildResult(list, groupCount = 1, maxColumns = 7)
+                    SegmentBuildResult(list, groupCount = weekIdx + 1, maxColumns = 7)
                 }
                 else -> SegmentBuildResult(emptyList())
             }
@@ -542,8 +608,8 @@ object TimeCalendarEngine {
                     var cursor = scopeStartDate
                     var w = 1
                     while (cursor < scopeEndDateExclusive) {
-                        val dow = dayOfWeekMon1(cursor)
-                        val rawEndExclusive = addDays(cursor, (8 - dow).toLong())
+                        val daysToEndOfWeek = 6 - dayOffsetInWeek(cursor, weekStartDay)
+                        val rawEndExclusive = addDays(cursor, (daysToEndOfWeek + 1).toLong())
                         val endExclusive = if (rawEndExclusive > scopeEndDateExclusive) scopeEndDateExclusive else rawEndExclusive
                         val endInclusive = addDays(endExclusive, -1)
                         list += makeSegment(
@@ -629,9 +695,9 @@ object TimeCalendarEngine {
                     SegmentBuildResult(list, groupCount = 1, maxColumns = 4)
                 }
                 DisplayDensity.WEEK -> {
-                    // Real ISO-8601 Monday-start weeks: strictly 52 or 53 weeks per year!
-                    val weekCount = isoWeeksInYear(today.year)
-                    val w1Start = isoWeek1Start(today.year)
+                    // Exact 52 or 53 weeks per year respecting selected weekStartDay
+                    val weekCount = weeksInYear(today.year, weekStartDay)
+                    val w1Start = week1Start(today.year, weekStartDay)
                     val list = ArrayList<TimeSegment>(weekCount)
                     for (w in 0 until weekCount) {
                         val startDate = addDays(w1Start, (w * 7).toLong())

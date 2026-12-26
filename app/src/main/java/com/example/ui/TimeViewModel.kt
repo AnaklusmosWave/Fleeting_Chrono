@@ -13,6 +13,7 @@ import com.example.model.TimeScope
 import com.example.model.TimeSnapshot
 import com.example.model.ViewCombinationRules
 import com.example.model.VisualizationMode
+import com.example.model.WeekStartDay
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -99,7 +100,8 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
             nowMillis = nowMs,
             scope = effectivePrefs.scope,
             density = effectivePrefs.density,
-            lifeConfig = effectivePrefs.lifeConfig
+            lifeConfig = effectivePrefs.lifeConfig,
+            weekStartDay = effectivePrefs.weekStartDay
         )
         val validDensities = ViewCombinationRules.availableDensities(
             scope = effectivePrefs.scope,
@@ -115,6 +117,7 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
                     year = snapshot.nowYear,
                     month = snapshot.nowMonth,
                     lifeConfig = effectivePrefs.lifeConfig,
+                    weekStartDay = effectivePrefs.weekStartDay,
                     nowMs = nowMs
                 )
             }
@@ -137,9 +140,14 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
         year: Int,
         month: Int,
         lifeConfig: LifeConfig,
+        weekStartDay: WeekStartDay,
         nowMs: Long
     ): Int = when (scope) {
-        TimeScope.HOUR -> if (density == DisplayDensity.MINUTE) 60 else 1
+        TimeScope.HOUR -> when (density) {
+            DisplayDensity.MINUTE -> 60
+            DisplayDensity.QUARTER_HOUR -> 4
+            else -> 1
+        }
         TimeScope.TODAY -> when (density) {
             DisplayDensity.MINUTE -> 1440
             DisplayDensity.HOUR -> 24
@@ -152,12 +160,12 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
         }
         TimeScope.MONTH -> when (density) {
             DisplayDensity.DAY -> TimeCalendarEngine.daysInMonth(year, month)
-            DisplayDensity.WEEK -> TimeCalendarEngine.buildSnapshot(nowMs, scope, density, lifeConfig).totalUnitCount
+            DisplayDensity.WEEK -> TimeCalendarEngine.buildSnapshot(nowMs, scope, density, lifeConfig, weekStartDay = weekStartDay).totalUnitCount
             else -> 1
         }
         TimeScope.QUARTER -> when (density) {
             DisplayDensity.MONTH -> 3
-            DisplayDensity.WEEK -> TimeCalendarEngine.buildSnapshot(nowMs, scope, density, lifeConfig).totalUnitCount
+            DisplayDensity.WEEK -> TimeCalendarEngine.buildSnapshot(nowMs, scope, density, lifeConfig, weekStartDay = weekStartDay).totalUnitCount
             DisplayDensity.DAY -> {
                 val startM = ((month - 1) / 3) * 3 + 1
                 (0 until 3).sumOf { TimeCalendarEngine.daysInMonth(year, startM + it) }
@@ -167,7 +175,7 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
         TimeScope.YEAR -> when (density) {
             DisplayDensity.QUARTER -> 4
             DisplayDensity.MONTH -> 12
-            DisplayDensity.WEEK -> TimeCalendarEngine.isoWeeksInYear(year)
+            DisplayDensity.WEEK -> TimeCalendarEngine.weeksInYear(year, weekStartDay)
             DisplayDensity.DAY -> TimeCalendarEngine.daysInYear(year)
             else -> 1
         }
@@ -243,6 +251,14 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
         inspectedIndexFlow.value = null
         viewModelScope.launch {
             repository.saveLifeConfig(lifeConfig)
+        }
+    }
+
+    fun saveSettings(lifeConfig: LifeConfig, weekStartDay: WeekStartDay) {
+        showLifeDialogFlow.value = false
+        inspectedIndexFlow.value = null
+        viewModelScope.launch {
+            repository.saveSettings(lifeConfig, weekStartDay)
         }
     }
 }

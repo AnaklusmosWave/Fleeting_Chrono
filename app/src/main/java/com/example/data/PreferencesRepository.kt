@@ -15,6 +15,7 @@ import com.example.model.TimePreferences
 import com.example.model.TimeScope
 import com.example.model.ViewCombinationRules
 import com.example.model.VisualizationMode
+import com.example.model.WeekStartDay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -33,6 +34,7 @@ class PreferencesRepository(private val context: Context) {
         val BIRTH_MONTH = intPreferencesKey("birth_month")
         val BIRTH_DAY = intPreferencesKey("birth_day")
         val EXPECTANCY = intPreferencesKey("life_expectancy")
+        val WEEK_START_DAY = stringPreferencesKey("week_start_day")
     }
 
     val preferencesFlow: Flow<TimePreferences> = context.timePreferencesDataStore.data.map { prefs ->
@@ -54,6 +56,10 @@ class PreferencesRepository(private val context: Context) {
             runCatching { ThemeMode.valueOf(name) }.getOrNull()
         } ?: ThemeMode.SYSTEM
 
+        val weekStartDay = prefs[Keys.WEEK_START_DAY]?.let { name ->
+            runCatching { WeekStartDay.valueOf(name) }.getOrNull()
+        } ?: WeekStartDay.MONDAY
+
         val birthYear = (prefs[Keys.BIRTH_YEAR] ?: 1995).coerceIn(1900, 2100)
         val birthMonth = (prefs[Keys.BIRTH_MONTH] ?: 6).coerceIn(1, 12)
         val birthDay = (prefs[Keys.BIRTH_DAY] ?: 15).coerceIn(1, 31)
@@ -65,6 +71,7 @@ class PreferencesRepository(private val context: Context) {
             scope = scope,
             density = resolvedDensity,
             themeMode = themeMode,
+            weekStartDay = weekStartDay,
             lifeConfig = LifeConfig(
                 birthDate = SimpleDate(birthYear, birthMonth, birthDay),
                 expectancyYears = expectancy
@@ -104,6 +111,16 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.BIRTH_MONTH] = lifeConfig.birthDate.month
             prefs[Keys.BIRTH_DAY] = lifeConfig.birthDate.day
             prefs[Keys.EXPECTANCY] = lifeConfig.clampedExpectancy
+        }
+    }
+
+    suspend fun saveSettings(lifeConfig: LifeConfig, weekStartDay: WeekStartDay) {
+        context.timePreferencesDataStore.edit { prefs ->
+            prefs[Keys.BIRTH_YEAR] = lifeConfig.birthDate.year
+            prefs[Keys.BIRTH_MONTH] = lifeConfig.birthDate.month
+            prefs[Keys.BIRTH_DAY] = lifeConfig.birthDate.day
+            prefs[Keys.EXPECTANCY] = lifeConfig.clampedExpectancy
+            prefs[Keys.WEEK_START_DAY] = weekStartDay.name
         }
     }
 }

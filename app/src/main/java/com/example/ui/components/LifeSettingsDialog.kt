@@ -2,16 +2,21 @@ package com.example.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Remove
@@ -29,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +47,7 @@ import androidx.compose.ui.window.Dialog
 import com.example.engine.TimeCalendarEngine
 import com.example.model.LifeConfig
 import com.example.model.SimpleDate
+import com.example.model.WeekStartDay
 import com.example.ui.theme.LocalSuiShiPalette
 import com.example.ui.theme.NumericTextStyles
 import kotlin.math.roundToInt
@@ -48,11 +55,13 @@ import kotlin.math.roundToInt
 @Composable
 fun LifeSettingsDialog(
     initialConfig: LifeConfig,
+    initialWeekStartDay: WeekStartDay,
     currentYear: Int,
     onDismiss: () -> Unit,
-    onSave: (LifeConfig) -> Unit
+    onSave: (LifeConfig, WeekStartDay) -> Unit
 ) {
     val palette = LocalSuiShiPalette.current
+    var weekStartDay by remember(initialWeekStartDay) { mutableStateOf(initialWeekStartDay) }
     var birthYear by remember(initialConfig) { mutableIntStateOf(initialConfig.birthDate.year) }
     var birthMonth by remember(initialConfig) { mutableIntStateOf(initialConfig.birthDate.month) }
     var birthDay by remember(initialConfig) { mutableIntStateOf(initialConfig.birthDate.day) }
@@ -76,21 +85,74 @@ fun LifeSettingsDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(22.dp)
             ) {
                 Text(
-                    text = "人生時間設定",
+                    text = "設定",
                     style = MaterialTheme.typography.titleMedium,
                     color = palette.inkPrimary
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "設定將儲存於本機，用於計算真實人生區間與進度。",
+                    text = "設定將儲存於本機。",
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.inkMuted
                 )
 
+                // Week start day (Monday / Sunday)
+                Spacer(modifier = Modifier.height(18.dp))
+                Text(
+                    text = "每週起始日",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.inkSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WeekStartDay.entries.forEach { day ->
+                        val selected = day == weekStartDay
+                        val shape = RoundedCornerShape(10.dp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(shape)
+                                .background(if (selected) palette.sandSoft else palette.canvasBg)
+                                .border(
+                                    width = 0.85.dp,
+                                    color = if (selected) palette.sand else palette.hairline,
+                                    shape = shape
+                                )
+                                .clickable { weekStartDay = day }
+                                .testTag("week_start_${day.name.lowercase()}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = day.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) {
+                                    if (palette.isDark) palette.sand else palette.sandDeep
+                                } else {
+                                    palette.inkSecondary
+                                }
+                            )
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.height(20.dp))
+                HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Text(
+                    text = "人生時間設定",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.inkPrimary
+                )
+                Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = "出生日期",
                     style = MaterialTheme.typography.labelMedium,
@@ -231,7 +293,8 @@ fun LifeSettingsDialog(
                                 LifeConfig(
                                     birthDate = SimpleDate(birthYear, birthMonth, clampedDay),
                                     expectancyYears = expectancy
-                                )
+                                ),
+                                weekStartDay
                             )
                         },
                         colors = ButtonDefaults.buttonColors(

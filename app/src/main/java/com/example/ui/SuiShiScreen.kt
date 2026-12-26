@@ -63,7 +63,7 @@ fun SuiShiScreen(
     onToggleControls: () -> Unit,
     onOpenLifeSettings: () -> Unit,
     onCloseLifeSettings: () -> Unit,
-    onSaveLifeConfig: (com.example.model.LifeConfig) -> Unit
+    onSaveSettings: (com.example.model.LifeConfig, com.example.model.WeekStartDay) -> Unit
 ) {
     val palette = LocalSuiShiPalette.current
     val prefs = uiState.preferences
@@ -91,9 +91,8 @@ fun SuiShiScreen(
                 ) {
                     TopQuietHeader(
                         scopeTitle = snapshot.scopeTitle,
-                        showLifeButton = prefs.scope == TimeScope.LIFE,
                         isDarkTheme = isDarkTheme,
-                        onOpenLifeSettings = onOpenLifeSettings,
+                        onOpenSettings = onOpenLifeSettings,
                         onToggleTheme = onToggleTheme
                     )
                     if (prefs.mode == VisualizationMode.GRID) {
@@ -169,9 +168,8 @@ fun SuiShiScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     TopQuietHeader(
                         scopeTitle = snapshot.scopeTitle,
-                        showLifeButton = prefs.scope == TimeScope.LIFE,
                         isDarkTheme = isDarkTheme,
-                        onOpenLifeSettings = onOpenLifeSettings,
+                        onOpenSettings = onOpenLifeSettings,
                         onToggleTheme = onToggleTheme
                     )
 
@@ -253,9 +251,10 @@ fun SuiShiScreen(
     if (uiState.showLifeDialog) {
         LifeSettingsDialog(
             initialConfig = prefs.lifeConfig,
+            initialWeekStartDay = prefs.weekStartDay,
             currentYear = snapshot.nowYear,
             onDismiss = onCloseLifeSettings,
-            onSave = onSaveLifeConfig
+            onSave = onSaveSettings
         )
     }
 }
@@ -263,9 +262,8 @@ fun SuiShiScreen(
 @Composable
 private fun TopQuietHeader(
     scopeTitle: String,
-    showLifeButton: Boolean,
     isDarkTheme: Boolean,
-    onOpenLifeSettings: () -> Unit,
+    onOpenSettings: () -> Unit,
     onToggleTheme: () -> Unit
 ) {
     val palette = LocalSuiShiPalette.current
@@ -297,18 +295,16 @@ private fun TopQuietHeader(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (showLifeButton) {
-                IconButton(
-                    onClick = onOpenLifeSettings,
-                    modifier = Modifier.testTag("top_life_settings_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Tune,
-                        contentDescription = "調整出生日期與預期壽命",
-                        modifier = Modifier.size(20.dp),
-                        tint = if (palette.isDark) palette.sand else palette.sandDeep
-                    )
-                }
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.testTag("top_settings_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Tune,
+                    contentDescription = "設定",
+                    modifier = Modifier.size(20.dp),
+                    tint = palette.inkSecondary
+                )
             }
             IconButton(
                 onClick = onToggleTheme,

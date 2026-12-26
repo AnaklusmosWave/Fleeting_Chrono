@@ -8,6 +8,7 @@ import com.example.model.SimpleDate
 import com.example.model.TimeScope
 import com.example.model.ViewCombinationRules
 import com.example.model.VisualizationMode
+import com.example.model.WeekStartDay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -211,13 +212,14 @@ class CalendarAndRulesTest {
     @Test
     fun hourScopeBreakdownAndRules() {
         assertEquals(
-            listOf(DisplayDensity.CONTINUOUS, DisplayDensity.MINUTE),
+            listOf(DisplayDensity.CONTINUOUS, DisplayDensity.MINUTE, DisplayDensity.QUARTER_HOUR),
             ViewCombinationRules.availableDensities(TimeScope.HOUR, VisualizationMode.RING)
         )
         assertEquals(
-            listOf(DisplayDensity.MINUTE),
+            listOf(DisplayDensity.MINUTE, DisplayDensity.QUARTER_HOUR),
             ViewCombinationRules.availableDensities(TimeScope.HOUR, VisualizationMode.GRID)
         )
+        assertTrue(ViewCombinationRules.hourglassUsesGraduationLines(TimeScope.HOUR, DisplayDensity.QUARTER_HOUR))
         assertEquals(
             DisplayDensity.MINUTE,
             ViewCombinationRules.resolveDensity(TimeScope.HOUR, VisualizationMode.GRID, DisplayDensity.CONTINUOUS)
@@ -239,5 +241,83 @@ class CalendarAndRulesTest {
         assertEquals(SegmentStatus.CURRENT, snap.segments[30].status)
         assertEquals("23:59", snap.segments.last().label)
         assertTrue(snap.segments.last().rangeText.endsWith("24:00"))
+
+        val qSnap = TimeCalendarEngine.buildSnapshot(
+            nowMillis = utcMillis(2026, 12, 24, 23, 46),
+            scope = TimeScope.HOUR,
+            density = DisplayDensity.QUARTER_HOUR,
+            lifeConfig = LifeConfig(),
+            timeZone = utc
+        )
+        assertEquals(4, qSnap.totalUnitCount)
+        assertEquals(3, qSnap.currentSegmentIndex)
+        assertEquals("4刻", qSnap.segments[3].shortLabel)
+        assertTrue(qSnap.segments[3].rangeText.endsWith("24:00"))
+    }
+
+    @Test
+    fun weekStartDaySwitchesMondayVsSunday() {
+        // 2026-12-27 is Sunday
+        val sundayMs = utcMillis(2026, 12, 27, 12, 0)
+        val monWeek = TimeCalendarEngine.buildSnapshot(
+            nowMillis = sundayMs,
+            scope = TimeScope.WEEK,
+            density = DisplayDensity.DAY,
+            lifeConfig = LifeConfig(),
+            timeZone = utc,
+            weekStartDay = WeekStartDay.MONDAY
+        )
+        assertEquals("週一", monWeek.segments.first().shortLabel)
+        assertEquals("週日", monWeek.segments.last().shortLabel)
+        assertEquals(6, monWeek.currentSegmentIndex)
+
+        val sunWeek = TimeCalendarEngine.buildSnapshot(
+            nowMillis = sundayMs,
+            scope = TimeScope.WEEK,
+            density = DisplayDensity.DAY,
+            lifeConfig = LifeConfig(),
+            timeZone = utc,
+            weekStartDay = WeekStartDay.SUNDAY
+        )
+        assertEquals("週日", sunWeek.segments.first().shortLabel)
+        assertEquals("週六", sunWeek.segments.last().shortLabel)
+        assertEquals(0, sunWeek.currentSegmentIndex)
+
+        assertEquals(52, TimeCalendarEngine.weeksInYear(2026, WeekStartDay.SUNDAY))
+        assertEquals(53, TimeCalendarEngine.weeksInYear(2025, WeekStartDay.SUNDAY))
+    }
+
+    @Test
+    fun monthWeekBoundariesMatchAcrossDayAndWeekDensities() {
+        // Dec 2026 starts on Tuesday (31 days)
+        val decMs = utcMillis(2026, 12, 15, 12, 0)
+
+        for (startDay in WeekStartDay.entries) {
+            val weekSnap = TimeCalendarEngine.buildSnapshot(
+                nowMillis = decMs,
+                scope = TimeScope.MONTH,
+                density = DisplayDensity.WEEK,
+                lifeConfig = LifeConfig(),
+                timeZone = utc,
+                weekStartDay = startDay
+            )
+            val daySnap = TimeCalendarEngine.buildSnapshot(
+                nowMillis = decMs,
+                scope = TimeScope.MONTH,
+                density = DisplayDensity.DAY,
+                lifeConfig = LifeConfig(),
+                timeZone = utc,
+                weekStartDay = startDay
+            )
+            val majorDayStarts = daySnap.segments.filterIndexed { i, seg ->
+                i == 0 || seg.groupIndex != daySnap.segments[i - 1].groupIndex
+            }.map { it.startFraction }
+            val weekStarts = weekSnap.segments.map { it.startFraction }
+
+            assertEquals(weekStarts.size, majorDayStarts.size)
+            for (i in weekStarts.indices) {
+                assertEquals(weekStarts[i], majorDayStarts[i], 0.0001f)
+            }
+        }
     }
 }

@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
                     onToggleControls = viewModel::toggleControlsExpanded,
                     onOpenLifeSettings = viewModel::openLifeDialog,
                     onCloseLifeSettings = viewModel::closeLifeDialog,
-                    onSaveLifeConfig = viewModel::saveLifeConfig
+                    onSaveSettings = viewModel::saveSettings
                 )
             }
         }

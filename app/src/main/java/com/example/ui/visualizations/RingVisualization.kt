@@ -53,6 +53,7 @@ fun RingVisualization(
 ) {
     val palette = LocalSuiShiPalette.current
     val currentInspected by rememberUpdatedState(inspectedSegmentIndex)
+    val currentSegments by rememberUpdatedState(snapshot.segments)
 
     val labelPaint = remember(palette.inkMuted) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -78,7 +79,7 @@ fun RingVisualization(
         val ringBoxSize = (containerSize * 0.90f).coerceAtMost(360.dp)
 
         fun hitTestRing(offset: Offset, size: Size): Int? {
-            val segments = snapshot.segments
+            val segments = currentSegments
             if (segments.isEmpty()) return null
             val cx = size.width / 2f
             val cy = size.height / 2f
@@ -210,6 +211,10 @@ fun RingVisualization(
                     snapshot.density == DisplayDensity.MINUTE
                 val isHourMinute = snapshot.scope == com.example.model.TimeScope.HOUR &&
                     snapshot.density == DisplayDensity.MINUTE
+                val isMonthDay = snapshot.scope == com.example.model.TimeScope.MONTH &&
+                    snapshot.density == DisplayDensity.DAY
+                val isMonthWeek = snapshot.scope == com.example.model.TimeScope.MONTH &&
+                    snapshot.density == DisplayDensity.WEEK
                 // Decide tick density so ultra-dense scopes stay refined and meaningful
                 val maxVisibleTicks = 370
                 val tickStep = when {
@@ -217,6 +222,29 @@ fun RingVisualization(
                     count <= maxVisibleTicks -> 1
                     count <= 1200 -> 4
                     else -> 13 // Every quarter of a life year on outer dial
+                }
+
+                // In MONTH + WEEK, add subtle minor outer ticks for each real day so tick geometry matches MONTH + DAY
+                if (isMonthWeek) {
+                    val totalDays = TimeCalendarEngine.daysInMonth(snapshot.nowYear, snapshot.nowMonth)
+                    val tickStart = outerEdge + strokeWidth * 0.30f
+                    val minorLen = strokeWidth * 0.30f
+                    for (d in 1 until totalDays) {
+                        val dayFrac = d.toFloat() / totalDays.toFloat()
+                        val matchesWeekBoundary = segs.any { kotlin.math.abs(it.startFraction - dayFrac) < 0.004f }
+                        if (!matchesWeekBoundary) {
+                            val angleRad = (-90.0 + dayFrac * 360.0) * PI / 180.0
+                            val cosA = cos(angleRad).toFloat()
+                            val sinA = sin(angleRad).toFloat()
+                            drawLine(
+                                color = palette.inkMuted.copy(alpha = 0.42f),
+                                start = Offset(cx + cosA * tickStart, cy + sinA * tickStart),
+                                end = Offset(cx + cosA * (tickStart + minorLen), cy + sinA * (tickStart + minorLen)),
+                                strokeWidth = 0.75.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
                 }
 
                 for (i in segs.indices step tickStep) {
@@ -228,6 +256,7 @@ fun RingVisualization(
                     val isMajor = when {
                         isTodayMinute -> seg.indexInGroup == 0
                         isHourMinute -> i % 5 == 0
+                        isMonthDay -> i == 0 || seg.groupIndex != segs.getOrNull(i - 1)?.groupIndex
                         count <= 12 -> true
                         count <= 60 -> i % 4 == 0 || seg.groupIndex != segs.getOrNull(i - 1)?.groupIndex
                         else -> seg.indexInGroup == 0 || (count > 370 && i % 52 == 0)
@@ -235,9 +264,20 @@ fun RingVisualization(
 
                     // Thin hairline cutting through the ring for coarser subdivisions
                     if (count <= 60) {
-                        val cutWidth = if (count <= 12) 1.5.dp.toPx() else 0.75.dp.toPx()
+                        val cutWidth = when {
+                            isMonthDay && isMajor -> 1.25.dp.toPx()
+                            isMonthDay -> 0.55.dp.toPx()
+                            count <= 12 -> 1.5.dp.toPx()
+                            else -> 0.75.dp.toPx()
+                        }
+                        val cutAlpha = when {
+                            isMonthDay && isMajor -> 0.88f
+                            isMonthDay -> 0.45f
+                            count <= 12 -> 0.92f
+                            else -> 0.65f
+                        }
                         drawLine(
-                            color = palette.canvasBg.copy(alpha = if (count <= 12) 0.92f else 0.65f),
+                            color = palette.canvasBg.copy(alpha = cutAlpha),
                             start = Offset(cx + cosA * (innerEdge - 1f), cy + sinA * (innerEdge - 1f)),
                             end = Offset(cx + cosA * (outerEdge + 1f), cy + sinA * (outerEdge + 1f)),
                             strokeWidth = cutWidth
