@@ -90,7 +90,7 @@ fun SuiShiScreen(
                         .padding(horizontal = 28.dp, vertical = 20.dp)
                 ) {
                     TopQuietHeader(
-                        scopeTitle = snapshot.scopeTitle,
+                        subtitle = formatHeaderSubtitle(snapshot, prefs.density),
                         isDarkTheme = isDarkTheme,
                         onOpenSettings = onOpenLifeSettings,
                         onToggleTheme = onToggleTheme
@@ -167,7 +167,7 @@ fun SuiShiScreen(
                 ) {
                     Spacer(modifier = Modifier.height(6.dp))
                     TopQuietHeader(
-                        scopeTitle = snapshot.scopeTitle,
+                        subtitle = formatHeaderSubtitle(snapshot, prefs.density),
                         isDarkTheme = isDarkTheme,
                         onOpenSettings = onOpenLifeSettings,
                         onToggleTheme = onToggleTheme
@@ -259,9 +259,19 @@ fun SuiShiScreen(
     }
 }
 
+private fun formatHeaderSubtitle(
+    snapshot: com.example.model.TimeSnapshot,
+    density: DisplayDensity
+): String = when {
+    snapshot.scope == TimeScope.LIFE && density == DisplayDensity.YEAR -> snapshot.scopeTitle
+    snapshot.scope == TimeScope.LIFE && density != DisplayDensity.CONTINUOUS ->
+        "${snapshot.scopeTitle} ${snapshot.totalUnitCount} ${density.label}"
+    else -> "${snapshot.scopeTitle} ${density.label}"
+}
+
 @Composable
 private fun TopQuietHeader(
-    scopeTitle: String,
+    subtitle: String,
     isDarkTheme: Boolean,
     onOpenSettings: () -> Unit,
     onToggleTheme: () -> Unit
@@ -285,7 +295,7 @@ private fun TopQuietHeader(
                 color = palette.inkPrimary
             )
             Text(
-                text = scopeTitle,
+                text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.inkMuted,
                 modifier = Modifier.padding(bottom = 3.dp),

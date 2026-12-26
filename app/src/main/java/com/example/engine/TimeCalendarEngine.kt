@@ -190,7 +190,7 @@ object TimeCalendarEngine {
                 val first = SimpleDate(year, month, 1)
                 val last = SimpleDate(year, month, daysInMonth(year, month))
                 val nextFirst = addDays(last, 1)
-                Quadruple(first, nextFirst, "${year}年 ${MONTH_NAMES_CN[month - 1]}", "${first.formatSlash()} – ${last.formatSlash()}")
+                Quadruple(first, nextFirst, MONTH_NAMES_CN[month - 1], "${first.formatSlash()} – ${last.formatSlash()}")
             }
             TimeScope.QUARTER -> {
                 val q = (month - 1) / 3 + 1
@@ -213,7 +213,7 @@ object TimeCalendarEngine {
                 val endAge = lifeConfig.clampedExpectancy
                 val endExclusive = addMonthsClamped(birth, endAge * 12)
                 val endInclusive = addDays(endExclusive, -1)
-                Quadruple(birth, endExclusive, "人生 ($endAge 歲)", "${birth.formatSlash()} – ${endInclusive.formatSlash()}")
+                Quadruple(birth, endExclusive, "人生 $endAge 年", "${birth.formatSlash()} – ${endInclusive.formatSlash()}")
             }
         }
 
