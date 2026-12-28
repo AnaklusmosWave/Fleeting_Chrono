@@ -13,9 +13,9 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -220,9 +220,11 @@ fun GridVisualization(
     ) {
         val availW = maxWidth
         val availH = maxHeight
-        val labelWidth = if (plan.hasRowLabels) 26.dp else 0.dp
+        val labelWidth = if (plan.hasRowLabels) 24.dp else 0.dp
         val labelGap = if (plan.hasRowLabels) 6.dp else 0.dp
-        val usableW = (availW - labelWidth - labelGap).coerceAtLeast(100.dp)
+        val labelSpace = labelWidth + labelGap
+        // Reserve symmetric clearance when row labels are visible so the matrix stays dead-center without clipping labels.
+        val usableW = (availW - labelSpace * 2f).coerceAtLeast(100.dp)
 
         // Compute balanced square cell pitch fitting neatly in width & height
         val rawCellW = usableW / plan.cols
@@ -241,17 +243,18 @@ fun GridVisualization(
         val finalPitch = cellPitch.coerceAtMost(maxSquareSize)
 
         val gridPixelW = finalPitch * plan.cols
-        val totalCanvasW = labelWidth + labelGap + gridPixelW
         val totalCanvasH = finalPitch * plan.rows
 
         val needsScroll = totalCanvasH > availH + 2.dp
         val scrollState = rememberScrollState()
-        val labelWidthPx = with(density) { labelWidth.toPx() }
+        val availWPx = with(density) { availW.toPx() }
+        val gridPixelWPx = with(density) { gridPixelW.toPx() }
+        val gridLeftPx = (availWPx - gridPixelWPx) / 2f
         val labelGapPx = with(density) { labelGap.toPx() }
         val pitchPx = with(density) { finalPitch.toPx() }
 
         fun hitTestGrid(offset: Offset): Int? {
-            val gx = offset.x - (labelWidthPx + labelGapPx)
+            val gx = offset.x - gridLeftPx
             val gy = offset.y
             if (gx < 0f || gy < 0f) return null
             val col = (gx / pitchPx).toInt()
@@ -264,12 +267,12 @@ fun GridVisualization(
         val percentText = TimeCalendarEngine.formatPercent(snapshot.overallProgress, decimals = 2)
 
         val canvasModifier = Modifier
-            .width(totalCanvasW)
+            .fillMaxWidth()
             .height(totalCanvasH)
             .semantics {
                 contentDescription = "${snapshot.scopeTitle} 小方格矩陣 進度 $percentText"
             }
-            .pointerInput(plan, lookup) {
+            .pointerInput(plan, lookup, gridLeftPx, pitchPx) {
                 detectTapGestures { offset ->
                     val hit = hitTestGrid(offset)
                     if (hit != null) {
@@ -279,7 +282,7 @@ fun GridVisualization(
                     }
                 }
             }
-            .pointerInput(plan, lookup) {
+            .pointerInput(plan, lookup, gridLeftPx, pitchPx) {
                 detectDragGestures(
                     onDragStart = { offset ->
                         hitTestGrid(offset)?.let(onSelectSegment)
@@ -292,7 +295,7 @@ fun GridVisualization(
 
         val drawContent = @Composable {
             Canvas(modifier = canvasModifier) {
-                val originX = labelWidthPx + labelGapPx
+                val originX = (size.width - gridPixelWPx) / 2f
                 val gapRatio = when {
                     plan.isUltraDense -> 0.16f
                     plan.cols >= 24 -> 0.18f
@@ -306,17 +309,18 @@ fun GridVisualization(
                 val corner = CornerRadius(cornerPx, cornerPx)
                 val strokeW = if (plan.isUltraDense) 0.55.dp.toPx() else 1.dp.toPx()
 
-                // 1. Optional calm row labels (e.g. "1".."12" months or "0", "10", "20"... ages)
+                // 1. Optional calm row labels anchored to the left of the centered matrix
                 if (plan.hasRowLabels) {
                     rowLabelPaint.textSize = (pitchPx * 0.56f).coerceIn(7.5.dp.toPx(), 11.dp.toPx())
                     val fm = rowLabelPaint.fontMetrics
                     val vOff = -(fm.ascent + fm.descent) / 2f
+                    val labelAnchorX = originX - labelGapPx
                     plan.rowLabels.forEachIndexed { r, label ->
                         if (label.isNotEmpty()) {
                             val cy = r * pitchPx + pitchPx / 2f + vOff
                             drawContext.canvas.nativeCanvas.drawText(
                                 label,
-                                labelWidthPx,
+                                labelAnchorX,
                                 cy,
                                 rowLabelPaint
                             )
