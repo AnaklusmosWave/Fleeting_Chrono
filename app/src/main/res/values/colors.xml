@@ -7,4 +7,8 @@
     <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="notif_ink_primary">#FF1F211E</color>
+    <color name="notif_ink_secondary">#FF5D6059</color>
+    <color name="notif_sand">#FF8A6C46</color>
+    <color name="notif_track">#FFE2DDD2</color>
 </resources>

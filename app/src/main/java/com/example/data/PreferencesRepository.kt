@@ -18,6 +18,7 @@ import com.example.model.ViewCombinationRules
 import com.example.model.VisualizationMode
 import com.example.model.WeekStartDay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.timePreferencesDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -37,6 +38,7 @@ class PreferencesRepository(private val context: Context) {
         val EXPECTANCY = intPreferencesKey("life_expectancy")
         val WEEK_START_DAY = stringPreferencesKey("week_start_day")
         val SHOW_SCALE_LABELS = booleanPreferencesKey("show_scale_labels")
+        val PERSISTENT_NOTIFICATION = booleanPreferencesKey("persistent_notification_enabled")
     }
 
     val preferencesFlow: Flow<TimePreferences> = context.timePreferencesDataStore.data.map { prefs ->
@@ -63,6 +65,7 @@ class PreferencesRepository(private val context: Context) {
         } ?: WeekStartDay.MONDAY
 
         val showScaleLabels = prefs[Keys.SHOW_SCALE_LABELS] ?: true
+        val persistentNotificationEnabled = prefs[Keys.PERSISTENT_NOTIFICATION] ?: false
 
         val birthYear = (prefs[Keys.BIRTH_YEAR] ?: 1995).coerceIn(1900, 2100)
         val birthMonth = (prefs[Keys.BIRTH_MONTH] ?: 6).coerceIn(1, 12)
@@ -77,12 +80,15 @@ class PreferencesRepository(private val context: Context) {
             themeMode = themeMode,
             weekStartDay = weekStartDay,
             showScaleLabels = showScaleLabels,
+            persistentNotificationEnabled = persistentNotificationEnabled,
             lifeConfig = LifeConfig(
                 birthDate = SimpleDate(birthYear, birthMonth, birthDay),
                 expectancyYears = expectancy
             )
         )
     }
+
+    suspend fun getCurrentPreferences(): TimePreferences = preferencesFlow.first()
 
     suspend fun saveModeAndDensity(mode: VisualizationMode, density: DisplayDensity) {
         context.timePreferencesDataStore.edit { prefs ->
@@ -119,13 +125,18 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun saveSettings(lifeConfig: LifeConfig, weekStartDay: WeekStartDay) {
+    suspend fun saveSettings(
+        lifeConfig: LifeConfig,
+        weekStartDay: WeekStartDay,
+        persistentNotificationEnabled: Boolean
+    ) {
         context.timePreferencesDataStore.edit { prefs ->
             prefs[Keys.BIRTH_YEAR] = lifeConfig.birthDate.year
             prefs[Keys.BIRTH_MONTH] = lifeConfig.birthDate.month
             prefs[Keys.BIRTH_DAY] = lifeConfig.birthDate.day
             prefs[Keys.EXPECTANCY] = lifeConfig.clampedExpectancy
             prefs[Keys.WEEK_START_DAY] = weekStartDay.name
+            prefs[Keys.PERSISTENT_NOTIFICATION] = persistentNotificationEnabled
         }
     }
 

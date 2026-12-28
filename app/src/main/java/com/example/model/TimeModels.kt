@@ -84,6 +84,7 @@ data class TimePreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
     val showScaleLabels: Boolean = true,
+    val persistentNotificationEnabled: Boolean = false,
     val lifeConfig: LifeConfig = LifeConfig()
 )
 

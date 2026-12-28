@@ -45,4 +45,10 @@
     <string name="cd_life_settings">調整出生日期與預期壽命</string>
     <string name="cd_toggle_controls">展開或收合檢視控制列</string>
     <string name="cd_visualization_canvas">時間流逝視覺化畫布</string>
+    <string name="notif_channel_name">時間進度常駐通知</string>
+    <string name="notif_channel_desc">安靜地以進度條與百分比顯示目前所選的時間範圍進度</string>
+    <string name="notif_setting_title">常駐通知</string>
+    <string name="notif_setting_desc">在通知列以進度條與右側百分比顯示目前時間範圍</string>
+    <string name="notif_permission_hint">需要開啟系統通知權限才能顯示常駐進度</string>
+    <string name="notif_open_system_settings">前往開啟</string>
 </resources>

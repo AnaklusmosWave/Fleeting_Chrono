@@ -1,5 +1,12 @@
 package com.example.ui.components
 
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,9 +36,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,14 +50,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.R
 import com.example.engine.TimeCalendarEngine
 import com.example.model.LifeConfig
 import com.example.model.SimpleDate
 import com.example.model.WeekStartDay
+import com.example.notification.ProgressNotificationManager
 import com.example.ui.theme.LocalSuiShiPalette
 import com.example.ui.theme.NumericTextStyles
 import kotlin.math.roundToInt
@@ -56,16 +73,55 @@ import kotlin.math.roundToInt
 fun LifeSettingsDialog(
     initialConfig: LifeConfig,
     initialWeekStartDay: WeekStartDay,
+    initialPersistentNotificationEnabled: Boolean,
     currentYear: Int,
     onDismiss: () -> Unit,
-    onSave: (LifeConfig, WeekStartDay) -> Unit
+    onSave: (LifeConfig, WeekStartDay, Boolean) -> Unit
 ) {
     val palette = LocalSuiShiPalette.current
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
     var weekStartDay by remember(initialWeekStartDay) { mutableStateOf(initialWeekStartDay) }
+    var persistentNotification by remember(initialPersistentNotificationEnabled) {
+        mutableStateOf(initialPersistentNotificationEnabled)
+    }
+    var hasNotifPermission by remember {
+        mutableStateOf(ProgressNotificationManager.hasNotificationPermission(context))
+    }
+    var showPermissionHint by remember { mutableStateOf(false) }
+
     var birthYear by remember(initialConfig) { mutableIntStateOf(initialConfig.birthDate.year) }
     var birthMonth by remember(initialConfig) { mutableIntStateOf(initialConfig.birthDate.month) }
     var birthDay by remember(initialConfig) { mutableIntStateOf(initialConfig.birthDate.day) }
     var expectancy by remember(initialConfig) { mutableIntStateOf(initialConfig.clampedExpectancy) }
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                hasNotifPermission = ProgressNotificationManager.hasNotificationPermission(context)
+                if (hasNotifPermission) {
+                    showPermissionHint = false
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val enabledNow = granted && ProgressNotificationManager.hasNotificationPermission(context)
+        hasNotifPermission = enabledNow
+        if (enabledNow) {
+            persistentNotification = true
+            showPermissionHint = false
+        } else {
+            persistentNotification = false
+            showPermissionHint = true
+        }
+    }
 
     val maxDayInMonth = TimeCalendarEngine.daysInMonth(birthYear, birthMonth)
     if (birthDay > maxDayInMonth) {
@@ -144,6 +200,107 @@ fun LifeSettingsDialog(
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
+                HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Persistent progress bar notification toggle
+                val toggleNotification: (Boolean) -> Unit = { checked ->
+                    if (!checked) {
+                        persistentNotification = false
+                        showPermissionHint = false
+                    } else if (ProgressNotificationManager.hasNotificationPermission(context)) {
+                        hasNotifPermission = true
+                        persistentNotification = true
+                        showPermissionHint = false
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        persistentNotification = false
+                        showPermissionHint = true
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { toggleNotification(!persistentNotification) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.notif_setting_title),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.inkPrimary
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = stringResource(R.string.notif_setting_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.inkMuted
+                        )
+                    }
+                    Switch(
+                        checked = persistentNotification,
+                        onCheckedChange = toggleNotification,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = palette.canvasBg,
+                            checkedTrackColor = palette.sand,
+                            checkedBorderColor = palette.sand,
+                            uncheckedThumbColor = palette.inkSecondary,
+                            uncheckedTrackColor = palette.canvasBg,
+                            uncheckedBorderColor = palette.hairline
+                        ),
+                        modifier = Modifier.testTag("persistent_notification_switch")
+                    )
+                }
+
+                if (showPermissionHint || (persistentNotification && !hasNotifPermission)) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.notif_permission_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                        putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                    }
+                                } else {
+                                    Intent(
+                                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        Uri.fromParts("package", context.packageName, null)
+                                    )
+                                }
+                                runCatching { context.startActivity(intent) }
+                            },
+                            modifier = Modifier.testTag("open_notification_settings_button")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.notif_open_system_settings),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (palette.isDark) palette.sand else palette.sandDeep
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
                 HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
                 Spacer(modifier = Modifier.height(18.dp))
 
@@ -294,7 +451,8 @@ fun LifeSettingsDialog(
                                     birthDate = SimpleDate(birthYear, birthMonth, clampedDay),
                                     expectancyYears = expectancy
                                 ),
-                                weekStartDay
+                                weekStartDay,
+                                persistentNotification
                             )
                         },
                         colors = ButtonDefaults.buttonColors(

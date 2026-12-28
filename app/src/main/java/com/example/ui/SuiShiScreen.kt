@@ -64,7 +64,7 @@ fun SuiShiScreen(
     onToggleControls: () -> Unit,
     onOpenLifeSettings: () -> Unit,
     onCloseLifeSettings: () -> Unit,
-    onSaveSettings: (com.example.model.LifeConfig, com.example.model.WeekStartDay) -> Unit
+    onSaveSettings: (com.example.model.LifeConfig, com.example.model.WeekStartDay, Boolean) -> Unit
 ) {
     val palette = LocalSuiShiPalette.current
     val prefs = uiState.preferences
@@ -257,6 +257,7 @@ fun SuiShiScreen(
         LifeSettingsDialog(
             initialConfig = prefs.lifeConfig,
             initialWeekStartDay = prefs.weekStartDay,
+            initialPersistentNotificationEnabled = prefs.persistentNotificationEnabled,
             currentYear = snapshot.nowYear,
             onDismiss = onCloseLifeSettings,
             onSave = onSaveSettings

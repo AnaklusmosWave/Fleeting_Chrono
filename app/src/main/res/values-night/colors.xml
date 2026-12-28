@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notif_ink_primary">#FFE9E6DE</color>
+    <color name="notif_ink_secondary">#FFA2A49B</color>
+    <color name="notif_sand">#FFC8A97A</color>
+    <color name="notif_track">#FF3A3D37</color>
+</resources>

@@ -14,11 +14,13 @@ import com.example.model.TimeSnapshot
 import com.example.model.ViewCombinationRules
 import com.example.model.VisualizationMode
 import com.example.model.WeekStartDay
+import com.example.notification.ProgressNotificationManager
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -50,6 +52,18 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
                 val delayMs = (1000L - (now % 1000L)).coerceIn(200L, 1000L)
                 delay(delayMs)
             }
+        }
+        viewModelScope.launch {
+            repository.preferencesFlow
+                .distinctUntilChanged { old, new ->
+                    old.persistentNotificationEnabled == new.persistentNotificationEnabled &&
+                        old.scope == new.scope &&
+                        old.lifeConfig == new.lifeConfig &&
+                        old.weekStartDay == new.weekStartDay
+                }
+                .collect { prefs ->
+                    ProgressNotificationManager.sync(getApplication(), prefs)
+                }
         }
     }
 
@@ -255,11 +269,22 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun saveSettings(lifeConfig: LifeConfig, weekStartDay: WeekStartDay) {
+    fun saveSettings(
+        lifeConfig: LifeConfig,
+        weekStartDay: WeekStartDay,
+        persistentNotificationEnabled: Boolean
+    ) {
         showLifeDialogFlow.value = false
         inspectedIndexFlow.value = null
         viewModelScope.launch {
-            repository.saveSettings(lifeConfig, weekStartDay)
+            repository.saveSettings(lifeConfig, weekStartDay, persistentNotificationEnabled)
+        }
+    }
+
+    fun syncNotification() {
+        viewModelScope.launch {
+            val prefs = repository.getCurrentPreferences()
+            ProgressNotificationManager.sync(getApplication(), prefs)
         }
     }
 
