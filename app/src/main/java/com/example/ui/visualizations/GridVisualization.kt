@@ -126,19 +126,25 @@ private fun computeGridPlan(snapshot: TimeSnapshot, showScaleLabels: Boolean): G
     for (i in segs.indices) {
         cells.add(GridCellGeom(i, i / cols, i % cols))
     }
+    val isHourMinute = snapshot.scope == TimeScope.HOUR &&
+        snapshot.density == DisplayDensity.MINUTE
+    val isYearWeek = snapshot.scope == TimeScope.YEAR &&
+        snapshot.density == DisplayDensity.WEEK
     val isTodayQuarterHour = snapshot.scope == TimeScope.TODAY &&
         snapshot.density == DisplayDensity.QUARTER_HOUR
     val isLifeMonth = snapshot.scope == TimeScope.LIFE &&
         snapshot.density == DisplayDensity.MONTH
+    val isLifeQuarter = snapshot.scope == TimeScope.LIFE &&
+        snapshot.density == DisplayDensity.QUARTER
+    val isLifeYear = snapshot.scope == TimeScope.LIFE &&
+        snapshot.density == DisplayDensity.YEAR
     val rowLabels = when {
-        isTodayQuarterHour -> List(rows) { r ->
-            val h = r * 2
-            if (h < 10) "0$h" else "$h"
-        }
         isLifeMonth -> List(rows) { r ->
             val age = r * 2
             if (age % 10 == 0) "$age" else ""
         }
+        isLifeQuarter -> List(rows) { r -> "${r * 4}" }
+        isLifeYear -> List(rows) { r -> "${r * 10}" }
         else -> emptyList()
     }
     return GridLayoutPlan(
@@ -147,7 +153,7 @@ private fun computeGridPlan(snapshot: TimeSnapshot, showScaleLabels: Boolean): G
         hasRowLabels = showScaleLabels && rowLabels.isNotEmpty(),
         rowLabels = rowLabels,
         cells = cells,
-        showCellText = showScaleLabels && count <= 31,
+        showCellText = showScaleLabels && (count <= 31 || isHourMinute || isYearWeek || isTodayQuarterHour),
         isUltraDense = count >= 800
     )
 }
@@ -426,15 +432,35 @@ fun GridVisualization(
                         )
                     }
 
-                    // Minimal cell labels for sparse grids (<= 31 cells)
-                    if (plan.showCellText && cellSize >= 24.dp.toPx()) {
-                        val tSize = (cellSize * 0.28f).coerceIn(9.dp.toPx(), 13.dp.toPx())
+                    // Cell scale labels for sparse grids and requested dense matrices (HOUR+MIN, YEAR+WEEK, TODAY+QUARTER_HOUR)
+                    if (plan.showCellText && cellSize >= 20.dp.toPx()) {
+                        val cellText = if (
+                            snapshot.scope == TimeScope.TODAY &&
+                            snapshot.density == DisplayDensity.QUARTER_HOUR
+                        ) {
+                            val hh = if (seg.groupIndex < 10) "0${seg.groupIndex}" else "${seg.groupIndex}"
+                            val mm = when (seg.indexInGroup) {
+                                0 -> "00"
+                                1 -> "15"
+                                2 -> "30"
+                                else -> "45"
+                            }
+                            "$hh:$mm"
+                        } else {
+                            seg.shortLabel
+                        }
+                        val scaleFactor = when {
+                            cellText.length >= 5 -> 0.23f
+                            cellText.length >= 3 -> 0.27f
+                            else -> 0.30f
+                        }
+                        val tSize = (cellSize * scaleFactor).coerceIn(6.5.dp.toPx(), 13.dp.toPx())
                         val paint = if (seg.status == SegmentStatus.PAST) cellTextLightPaint else cellTextPaint
                         paint.textSize = tSize
                         val fm = paint.fontMetrics
                         val vOff = -(fm.ascent + fm.descent) / 2f
                         drawContext.canvas.nativeCanvas.drawText(
-                            seg.shortLabel,
+                            cellText,
                             left + cellSize / 2f,
                             top + cellSize / 2f + vOff,
                             paint
