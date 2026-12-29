@@ -18,7 +18,13 @@ import com.example.R
 import com.example.engine.TimeCalendarEngine
 import com.example.model.DisplayDensity
 import com.example.model.TimePreferences
-import com.example.model.TimeScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
  * Manages the optional quiet ongoing progress notification and its lightweight background refresh.
@@ -32,6 +38,13 @@ object ProgressNotificationManager {
     private const val ALARM_REQUEST_CODE = 1002
     private const val OPEN_APP_REQUEST_CODE = 1003
     private const val PROGRESS_MAX = 1000
+    private const val WATCHDOG_INTERVAL_MS = 60_000L
+
+    private val tickerScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var tickerJob: Job? = null
+
+    @Volatile
+    private var latestPrefs: TimePreferences? = null
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -66,23 +79,54 @@ object ProgressNotificationManager {
 
     fun sync(context: Context, prefs: TimePreferences, nowMillis: Long = System.currentTimeMillis()) {
         val appContext = context.applicationContext
+        latestPrefs = prefs
         if (!prefs.persistentNotificationEnabled) {
             cancel(appContext)
             return
         }
         if (!hasNotificationPermission(appContext)) {
+            stopTicker()
             cancelAlarm(appContext)
             return
         }
         ensureChannel(appContext)
         showNotification(appContext, prefs, nowMillis)
-        scheduleNextRefresh(appContext, prefs.scope, nowMillis)
+        startTickerIfNeeded(appContext)
+        scheduleWatchdog(appContext, nowMillis)
     }
 
     fun cancel(context: Context) {
         val appContext = context.applicationContext
+        latestPrefs = null
+        stopTicker()
         cancelAlarm(appContext)
         NotificationManagerCompat.from(appContext).cancel(NOTIFICATION_ID)
+    }
+
+    private fun startTickerIfNeeded(appContext: Context) {
+        if (tickerJob?.isActive == true) return
+        tickerJob = tickerScope.launch {
+            while (isActive) {
+                val now = System.currentTimeMillis()
+                val delayMs = (1000L - (now % 1000L)).coerceIn(200L, 1000L)
+                delay(delayMs)
+
+                val prefs = latestPrefs
+                if (prefs == null || !prefs.persistentNotificationEnabled) {
+                    break
+                }
+                if (!hasNotificationPermission(appContext)) {
+                    cancelAlarm(appContext)
+                    break
+                }
+                showNotification(appContext, prefs, System.currentTimeMillis())
+            }
+        }
+    }
+
+    private fun stopTicker() {
+        tickerJob?.cancel()
+        tickerJob = null
     }
 
     private fun showNotification(context: Context, prefs: TimePreferences, nowMillis: Long) {
@@ -94,7 +138,7 @@ object ProgressNotificationManager {
             weekStartDay = prefs.weekStartDay
         )
         val progressInt = (snapshot.overallProgress * PROGRESS_MAX).toInt().coerceIn(0, PROGRESS_MAX)
-        val percentText = TimeCalendarEngine.formatPercent(snapshot.overallProgress, decimals = 1)
+        val percentText = TimeCalendarEngine.formatPercent(snapshot.overallProgress, decimals = 2)
         val titleText = when {
             snapshot.scopeTitle.startsWith(snapshot.scope.label) -> snapshot.scopeTitle
             else -> "${snapshot.scope.label} · ${snapshot.scopeTitle}"
@@ -148,13 +192,9 @@ object ProgressNotificationManager {
         }
     }
 
-    private fun scheduleNextRefresh(context: Context, scope: TimeScope, nowMillis: Long) {
+    private fun scheduleWatchdog(context: Context, nowMillis: Long) {
         val alarmManager = context.getSystemService(AlarmManager::class.java) ?: return
-        val intervalMs = when (scope) {
-            TimeScope.HOUR, TimeScope.TODAY, TimeScope.WEEK -> 60_000L
-            TimeScope.MONTH, TimeScope.QUARTER, TimeScope.YEAR, TimeScope.LIFE -> 300_000L
-        }
-        val nextTrigger = ((nowMillis / intervalMs) + 1L) * intervalMs + 250L
+        val nextTrigger = ((nowMillis / WATCHDOG_INTERVAL_MS) + 1L) * WATCHDOG_INTERVAL_MS + 250L
         val pi = refreshPendingIntent(context)
         alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, nextTrigger, pi)
     }

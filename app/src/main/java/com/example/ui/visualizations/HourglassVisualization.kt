@@ -437,13 +437,28 @@ fun HourglassVisualization(
                         }
                     }
 
-                    // The single current unit grain gently falling through the neck
+                    // The single current unit grain falling from the neck to the highest point of the bottom sand
                     if (snapshot.currentSegmentIndex >= 0 && progress < 0.9999f) {
-                        val dropY = neckY - halfH * 0.08f + fallPhase * halfH * 0.24f
+                        val fallingRadius = (grainRadius * 1.15f).coerceIn(1.5.dp.toPx(), 5.5.dp.toPx())
+                        val startY = neckY - halfH * 0.04f
+                        val rawTargetY = if (botGrains.isNotEmpty()) {
+                            botGrains.minOf { it.y } - grainRadius
+                        } else {
+                            chamberBottom - fallingRadius
+                        }
+                        val targetY = rawTargetY.coerceAtLeast(startY)
+                        val easedPhase = fallPhase.pow(1.4f)
+                        val dropY = startY + easedPhase * (targetY - startY)
+                        val dropAlpha = if (fallPhase > 0.94f) {
+                            ((1f - fallPhase) / 0.06f).coerceIn(0f, 1f)
+                        } else {
+                            1f
+                        }
                         val isSel = snapshot.currentSegmentIndex == inspectedSegmentIndex
+                        val dropColor = if (isSel) palette.selectedHighlight else palette.sand
                         drawCircle(
-                            color = if (isSel) palette.selectedHighlight else palette.sand,
-                            radius = (grainRadius * 1.15f).coerceIn(1.5.dp.toPx(), 5.5.dp.toPx()),
+                            color = dropColor.copy(alpha = dropColor.alpha * dropAlpha),
+                            radius = fallingRadius,
                             center = Offset(cx, dropY)
                         )
                     }
