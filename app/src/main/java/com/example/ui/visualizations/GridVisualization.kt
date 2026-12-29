@@ -9,7 +9,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -235,14 +237,14 @@ fun GridVisualization(
         modifier = modifier
             .fillMaxSize()
             .padding(
-                start = if (expandToFullWidth) 6.dp else 12.dp,
-                end = if (expandToFullWidth) 6.dp else 12.dp,
                 top = 4.dp,
                 bottom = 8.dp
             ),
         contentAlignment = BiasAlignment(horizontalBias = 0f, verticalBias = -0.6f)
     ) {
-        val availW = maxWidth
+        val sidePad = if (expandToFullWidth) 6.dp else 12.dp
+        val availW = (maxWidth - sidePad * 2f).coerceAtLeast(100.dp)
+        val fullW = maxWidth
         val availH = maxHeight
         val maxLabelChars = if (plan.hasRowLabels) {
             plan.rowLabels.maxOfOrNull { it.length } ?: 0
@@ -285,9 +287,9 @@ fun GridVisualization(
 
         val needsScroll = totalCanvasH > availH + 2.dp
         val scrollState = rememberScrollState()
-        val availWPx = with(density) { availW.toPx() }
+        val fullWPx = with(density) { fullW.toPx() }
         val gridPixelWPx = with(density) { gridPixelW.toPx() }
-        val gridLeftPx = (availWPx - gridPixelWPx) / 2f
+        val gridLeftPx = (fullWPx - gridPixelWPx) / 2f
         val labelGapPx = with(density) { labelGap.toPx() }
         val pitchPx = with(density) { finalPitch.toPx() }
 
@@ -320,15 +322,30 @@ fun GridVisualization(
                     }
                 }
             }
-            .pointerInput(plan, lookup, gridLeftPx, pitchPx) {
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        hitTestGrid(offset)?.let(onSelectSegment)
-                    },
-                    onDrag = { change, _ ->
+            .pointerInput(plan, lookup, gridLeftPx, pitchPx, needsScroll) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val initialHit = hitTestGrid(down.position)
+                    // When vertical scrolling is active and the gesture starts in empty left/right margins,
+                    // leave it unconsumed so the parent verticalScroll moves the grid smoothly.
+                    if (needsScroll && initialHit == null) {
+                        return@awaitEachGesture
+                    }
+                    val dragStart = awaitTouchSlopOrCancellation(down.id) { change, _ ->
+                        change.consume()
                         hitTestGrid(change.position)?.let(onSelectSegment)
                     }
-                )
+                    if (dragStart != null) {
+                        val pointerId = dragStart.id
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val dragChange = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            if (!dragChange.pressed) break
+                            dragChange.consume()
+                            hitTestGrid(dragChange.position)?.let(onSelectSegment)
+                        }
+                    }
+                }
             }
 
         val drawContent = @Composable {

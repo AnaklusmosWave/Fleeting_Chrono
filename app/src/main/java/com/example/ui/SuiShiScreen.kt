@@ -208,28 +208,29 @@ fun SuiShiScreen(
                         )
                     }
 
+                    // Fixed-height Inspector Bar sitting flush against the left edge of the menu button's circular area
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 7.dp),
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        InspectorBar(
+                            snapshot = snapshot,
+                            inspectedSegmentIndex = uiState.inspectedSegmentIndex,
+                            onClear = { onSelectSegment(null) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 44.dp)
+                        )
+                        ControlSheetTrigger(onClick = onToggleControls)
+                    }
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
                     ) {
-                        // Fixed-height Inspector Bar aligned on the same row as the bottom-right menu trigger
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            InspectorBar(
-                                snapshot = snapshot,
-                                inspectedSegmentIndex = uiState.inspectedSegmentIndex,
-                                onClear = { onSelectSegment(null) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            ControlSheetTrigger(
-                                onClick = onToggleControls,
-                                modifier = Modifier.offset(x = 12.dp)
-                            )
-                        }
-
                         Spacer(modifier = Modifier.height(6.dp))
                         HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
                         Spacer(modifier = Modifier.height(12.dp))
