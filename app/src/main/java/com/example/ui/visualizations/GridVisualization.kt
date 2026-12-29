@@ -218,16 +218,41 @@ fun GridVisualization(
         map
     }
 
+    val expandToFullWidth = remember(snapshot.scope, snapshot.density) {
+        when (snapshot.scope) {
+            TimeScope.HOUR -> snapshot.density == DisplayDensity.MINUTE
+            TimeScope.TODAY -> snapshot.density == DisplayDensity.MINUTE || snapshot.density == DisplayDensity.HOUR
+            TimeScope.WEEK -> snapshot.density == DisplayDensity.HOUR || snapshot.density == DisplayDensity.DAY
+            TimeScope.MONTH -> snapshot.density == DisplayDensity.DAY || snapshot.density == DisplayDensity.WEEK
+            TimeScope.QUARTER -> snapshot.density == DisplayDensity.DAY || snapshot.density == DisplayDensity.WEEK
+            TimeScope.YEAR -> snapshot.density == DisplayDensity.DAY || snapshot.density == DisplayDensity.WEEK
+            TimeScope.LIFE -> snapshot.density == DisplayDensity.YEAR
+        }
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 20.dp, vertical = 8.dp),
+            .padding(
+                horizontal = if (expandToFullWidth) 6.dp else 12.dp,
+                vertical = 8.dp
+            ),
         contentAlignment = Alignment.Center
     ) {
         val availW = maxWidth
         val availH = maxHeight
-        val labelWidth = if (plan.hasRowLabels) 24.dp else 0.dp
-        val labelGap = if (plan.hasRowLabels) 6.dp else 0.dp
+        val maxLabelChars = if (plan.hasRowLabels) {
+            plan.rowLabels.maxOfOrNull { it.length } ?: 0
+        } else {
+            0
+        }
+        val labelWidth = when {
+            !plan.hasRowLabels -> 0.dp
+            maxLabelChars >= 3 -> 22.dp   // e.g. "12月", "100"
+            maxLabelChars == 2 -> 16.dp   // e.g. "00", "12", "80"
+            else -> 12.dp                 // e.g. "一", "1", "0"
+        }
+        val labelGap = if (plan.hasRowLabels) 4.dp else 0.dp
         val labelSpace = labelWidth + labelGap
         // Reserve symmetric clearance when row labels are visible so the matrix stays dead-center without clipping labels.
         val usableW = (availW - labelSpace * 2f).coerceAtLeast(100.dp)
@@ -245,7 +270,11 @@ fun GridVisualization(
             else -> 6.dp
         }
         val cellPitch = naturalPitch.coerceAtLeast(minReadablePitch)
-        val maxSquareSize = if (snapshot.totalUnitCount <= 12) 84.dp else 56.dp
+        val maxSquareSize = when {
+            expandToFullWidth -> 120.dp
+            snapshot.totalUnitCount <= 12 -> 84.dp
+            else -> 56.dp
+        }
         val finalPitch = cellPitch.coerceAtMost(maxSquareSize)
 
         val gridPixelW = finalPitch * plan.cols

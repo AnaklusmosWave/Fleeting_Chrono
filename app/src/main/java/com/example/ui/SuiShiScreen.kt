@@ -166,27 +166,35 @@ fun SuiShiScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
                 ) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    TopQuietHeader(
-                        subtitle = formatHeaderSubtitle(snapshot, prefs.density),
-                        isDarkTheme = isDarkTheme,
-                        onOpenSettings = onOpenLifeSettings,
-                        onToggleTheme = onToggleTheme
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
+                    ) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TopQuietHeader(
+                            subtitle = formatHeaderSubtitle(snapshot, prefs.density),
+                            isDarkTheme = isDarkTheme,
+                            onOpenSettings = onOpenLifeSettings,
+                            onToggleTheme = onToggleTheme
+                        )
 
-                    if (prefs.mode == VisualizationMode.GRID) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        GridHeadlineSummary(snapshot = snapshot)
+                        if (prefs.mode == VisualizationMode.GRID) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            GridHeadlineSummary(snapshot = snapshot)
+                        }
                     }
 
-                    // Generous serene visualization canvas
+                    // Generous serene visualization canvas (full-bleed width available for Grid)
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                            .padding(
+                                horizontal = if (prefs.mode == VisualizationMode.GRID) 0.dp else 20.dp,
+                                vertical = 8.dp
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         VisualizationStage(
@@ -198,38 +206,44 @@ fun SuiShiScreen(
                         )
                     }
 
-                    // Fixed-height Inspector Bar (never jumps when tapped)
-                    InspectorBar(
-                        snapshot = snapshot,
-                        inspectedSegmentIndex = uiState.inspectedSegmentIndex,
-                        onClear = { onSelectSegment(null) }
-                    )
-
-                    // Minimal stacked-lines menu trigger aligned to the far right above the divider
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.CenterEnd
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp)
                     ) {
-                        ControlSheetTrigger(
-                            onClick = onToggleControls,
-                            modifier = Modifier.offset(x = 12.dp)
+                        // Fixed-height Inspector Bar (never jumps when tapped)
+                        InspectorBar(
+                            snapshot = snapshot,
+                            inspectedSegmentIndex = uiState.inspectedSegmentIndex,
+                            onClear = { onSelectSegment(null) }
+                        )
+
+                        // Minimal stacked-lines menu trigger aligned to the far right above the divider
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.CenterEnd
+                        ) {
+                            ControlSheetTrigger(
+                                onClick = onToggleControls,
+                                modifier = Modifier.offset(x = 12.dp)
+                            )
+                        }
+
+                        HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        // Core Metrics Strip (tabular numerals ticking every second)
+                        CoreMetricsRow(
+                            snapshot = snapshot,
+                            includePercent = false
+                        )
+
+                        Spacer(
+                            modifier = Modifier
+                                .navigationBarsPadding()
+                                .height(16.dp)
                         )
                     }
-
-                    HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Core Metrics Strip (tabular numerals ticking every second)
-                    CoreMetricsRow(
-                        snapshot = snapshot,
-                        includePercent = false
-                    )
-
-                    Spacer(
-                        modifier = Modifier
-                            .navigationBarsPadding()
-                            .height(16.dp)
-                    )
                 }
             }
         }
