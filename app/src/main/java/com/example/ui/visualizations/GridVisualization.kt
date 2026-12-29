@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -234,10 +235,12 @@ fun GridVisualization(
         modifier = modifier
             .fillMaxSize()
             .padding(
-                horizontal = if (expandToFullWidth) 6.dp else 12.dp,
-                vertical = 8.dp
+                start = if (expandToFullWidth) 6.dp else 12.dp,
+                end = if (expandToFullWidth) 6.dp else 12.dp,
+                top = 4.dp,
+                bottom = 8.dp
             ),
-        contentAlignment = Alignment.Center
+        contentAlignment = BiasAlignment(horizontalBias = 0f, verticalBias = -0.6f)
     ) {
         val availW = maxWidth
         val availH = maxHeight

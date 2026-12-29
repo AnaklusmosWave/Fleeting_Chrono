@@ -73,7 +73,7 @@ data class LifeConfig(
 
     companion object {
         const val MIN_EXPECTANCY = 40
-        const val MAX_EXPECTANCY = 120
+        const val MAX_EXPECTANCY = 122
     }
 }
 

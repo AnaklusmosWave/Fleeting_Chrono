@@ -352,7 +352,7 @@ fun LifeSettingsDialog(
                 HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
                 Spacer(modifier = Modifier.height(18.dp))
 
-                // Life expectancy slider + fine +/- steppers (40 - 120 years)
+                // Life expectancy slider + fine +/- steppers (40 - 122 years)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -424,7 +424,7 @@ fun LifeSettingsDialog(
                         color = palette.inkMuted
                     )
                     Text(
-                        text = "120 歲",
+                        text = "${LifeConfig.MAX_EXPECTANCY} 歲",
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.inkMuted
                     )

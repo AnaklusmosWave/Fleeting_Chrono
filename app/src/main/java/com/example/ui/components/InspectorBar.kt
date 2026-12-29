@@ -96,7 +96,7 @@ fun InspectorBar(
                         color = palette.sand.copy(alpha = 0.45f),
                         shape = RoundedCornerShape(12.dp)
                     )
-                    .padding(start = 16.dp, end = 4.dp),
+                    .padding(start = 14.dp, end = 2.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Row(
