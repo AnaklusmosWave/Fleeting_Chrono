@@ -329,23 +329,23 @@ private fun TopQuietHeader(
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier.testTag("top_settings_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Tune,
-                    contentDescription = "設定",
-                    modifier = Modifier.size(20.dp),
-                    tint = palette.inkSecondary
-                )
-            }
-            IconButton(
                 onClick = onToggleTheme,
                 modifier = Modifier.testTag("theme_toggle_button")
             ) {
                 Icon(
                     imageVector = if (isDarkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
                     contentDescription = "切換淺色或深色主題",
+                    modifier = Modifier.size(20.dp),
+                    tint = palette.inkSecondary
+                )
+            }
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.testTag("top_settings_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Tune,
+                    contentDescription = "設定",
                     modifier = Modifier.size(20.dp),
                     tint = palette.inkSecondary
                 )
