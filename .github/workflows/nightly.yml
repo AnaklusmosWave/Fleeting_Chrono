@@ -168,16 +168,16 @@ jobs:
         env:
           PROJECT_DIR: ${{ steps.project.outputs.dir }}
           BUILD_MODE: ${{ steps.signing.outputs.mode }}
+          RUN_NUMBER: ${{ github.run_number }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          ASSET_NAME="FleetingChrono-b${RUN_NUMBER}-${BUILD_MODE}.apk"
           if [ "$BUILD_MODE" = "release" ]; then
             SRC_APK="${PROJECT_DIR}/app/build/outputs/apk/release/app-release.apk"
-            ASSET_NAME="FleetingChrono-release.apk"
           else
             SRC_APK="${PROJECT_DIR}/app/build/outputs/apk/debug/app-debug.apk"
-            ASSET_NAME="FleetingChrono-debug.apk"
           fi
 
           [ -s "$SRC_APK" ] || { echo "::error::APK was not generated at $SRC_APK"; exit 1; }
@@ -288,20 +288,18 @@ jobs:
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET_NAME" "${ASSET_NAME}.sha256" --clobber
             gh release edit "$TAG" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" --prerelease
-            # 清除舊檔名（例如 suishi-*.apk）與不同模式殘留的資產
-            for stale in \
-              suishi-release.apk \
-              suishi-release.apk.sha256 \
-              suishi-debug.apk \
-              suishi-debug.apk.sha256 \
-              FleetingChrono-release.apk \
-              FleetingChrono-release.apk.sha256 \
-              FleetingChrono-debug.apk \
-              FleetingChrono-debug.apk.sha256; do
-              if [ "$stale" != "$ASSET_NAME" ] && [ "$stale" != "${ASSET_NAME}.sha256" ]; then
-                gh release delete-asset "$TAG" "$stale" --yes >/dev/null 2>&1 || true
+            # 清除舊序號（FleetingChrono-b*-*）、舊檔名（suishi-*、FleetingChrono-release/debug）與不同模式殘留的資產
+            while IFS= read -r stale; do
+              [ -n "$stale" ] || continue
+              if [ "$stale" = "$ASSET_NAME" ] || [ "$stale" = "${ASSET_NAME}.sha256" ]; then
+                continue
               fi
-            done
+              case "$stale" in
+                FleetingChrono-b*-*.apk|FleetingChrono-b*-*.apk.sha256|FleetingChrono-release.apk|FleetingChrono-release.apk.sha256|FleetingChrono-debug.apk|FleetingChrono-debug.apk.sha256|suishi-*.apk|suishi-*.apk.sha256)
+                  gh release delete-asset "$TAG" "$stale" --yes >/dev/null 2>&1 || true
+                  ;;
+              esac
+            done < <(gh release view "$TAG" --json assets --jq '.assets[]?.name // empty' || true)
           else
             gh release create "$TAG" "$ASSET_NAME" "${ASSET_NAME}.sha256" --target "$GITHUB_SHA" --title "$TITLE" --notes "$NOTES" --prerelease
           fi
