@@ -63,6 +63,7 @@ import com.example.R
 import com.example.engine.TimeCalendarEngine
 import com.example.model.LifeConfig
 import com.example.model.SimpleDate
+import com.example.model.ThemeMode
 import com.example.model.WeekStartDay
 import com.example.notification.ProgressNotificationManager
 import com.example.ui.theme.LocalSuiShiPalette
@@ -74,14 +75,16 @@ fun LifeSettingsDialog(
     initialConfig: LifeConfig,
     initialWeekStartDay: WeekStartDay,
     initialPersistentNotificationEnabled: Boolean,
+    initialThemeMode: ThemeMode,
     currentYear: Int,
     onDismiss: () -> Unit,
-    onSave: (LifeConfig, WeekStartDay, Boolean) -> Unit
+    onSave: (LifeConfig, WeekStartDay, Boolean, ThemeMode) -> Unit
 ) {
     val palette = LocalSuiShiPalette.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    var themeMode by remember(initialThemeMode) { mutableStateOf(initialThemeMode) }
     var weekStartDay by remember(initialWeekStartDay) { mutableStateOf(initialWeekStartDay) }
     var persistentNotification by remember(initialPersistentNotificationEnabled) {
         mutableStateOf(initialPersistentNotificationEnabled)
@@ -156,8 +159,55 @@ fun LifeSettingsDialog(
                     color = palette.inkMuted
                 )
 
-                // Week start day (Monday / Sunday)
+                // Theme mode (System / Light / Dark)
                 Spacer(modifier = Modifier.height(18.dp))
+                Text(
+                    text = "外觀主題",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.inkSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ThemeMode.entries.forEach { mode ->
+                        val selected = mode == themeMode
+                        val shape = RoundedCornerShape(10.dp)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(shape)
+                                .background(if (selected) palette.sandSoft else palette.canvasBg)
+                                .border(
+                                    width = 0.85.dp,
+                                    color = if (selected) palette.sand else palette.hairline,
+                                    shape = shape
+                                )
+                                .clickable { themeMode = mode }
+                                .testTag("theme_mode_${mode.name.lowercase()}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) {
+                                    if (palette.isDark) palette.sand else palette.sandDeep
+                                } else {
+                                    palette.inkSecondary
+                                },
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+                HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Week start day (Monday / Sunday)
                 Text(
                     text = "每週起始日",
                     style = MaterialTheme.typography.labelMedium,
@@ -452,7 +502,8 @@ fun LifeSettingsDialog(
                                     expectancyYears = expectancy
                                 ),
                                 weekStartDay,
-                                persistentNotification
+                                persistentNotification,
+                                themeMode
                             )
                         },
                         colors = ButtonDefaults.buttonColors(

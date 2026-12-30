@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,8 +52,6 @@ import com.example.ui.visualizations.RingVisualization
 @Composable
 fun SuiShiScreen(
     uiState: SuiShiUiState,
-    isDarkTheme: Boolean,
-    onToggleTheme: () -> Unit,
     onSelectMode: (VisualizationMode) -> Unit,
     onSelectScope: (TimeScope) -> Unit,
     onSelectDensity: (DisplayDensity) -> Unit,
@@ -64,7 +60,7 @@ fun SuiShiScreen(
     onToggleControls: () -> Unit,
     onOpenLifeSettings: () -> Unit,
     onCloseLifeSettings: () -> Unit,
-    onSaveSettings: (com.example.model.LifeConfig, com.example.model.WeekStartDay, Boolean) -> Unit
+    onSaveSettings: (com.example.model.LifeConfig, com.example.model.WeekStartDay, Boolean, com.example.model.ThemeMode) -> Unit
 ) {
     val palette = LocalSuiShiPalette.current
     val prefs = uiState.preferences
@@ -92,9 +88,7 @@ fun SuiShiScreen(
                 ) {
                     TopQuietHeader(
                         subtitle = formatHeaderSubtitle(snapshot, prefs.density),
-                        isDarkTheme = isDarkTheme,
-                        onOpenSettings = onOpenLifeSettings,
-                        onToggleTheme = onToggleTheme
+                        onOpenSettings = onOpenLifeSettings
                     )
                     if (prefs.mode == VisualizationMode.GRID) {
                         Spacer(modifier = Modifier.height(10.dp))
@@ -175,9 +169,7 @@ fun SuiShiScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         TopQuietHeader(
                             subtitle = formatHeaderSubtitle(snapshot, prefs.density),
-                            isDarkTheme = isDarkTheme,
-                            onOpenSettings = onOpenLifeSettings,
-                            onToggleTheme = onToggleTheme
+                            onOpenSettings = onOpenLifeSettings
                         )
 
                         if (prefs.mode == VisualizationMode.GRID) {
@@ -275,6 +267,7 @@ fun SuiShiScreen(
             initialConfig = prefs.lifeConfig,
             initialWeekStartDay = prefs.weekStartDay,
             initialPersistentNotificationEnabled = prefs.persistentNotificationEnabled,
+            initialThemeMode = prefs.themeMode,
             currentYear = snapshot.nowYear,
             onDismiss = onCloseLifeSettings,
             onSave = onSaveSettings
@@ -295,9 +288,7 @@ private fun formatHeaderSubtitle(
 @Composable
 private fun TopQuietHeader(
     subtitle: String,
-    isDarkTheme: Boolean,
-    onOpenSettings: () -> Unit,
-    onToggleTheme: () -> Unit
+    onOpenSettings: () -> Unit
 ) {
     val palette = LocalSuiShiPalette.current
     Row(
@@ -327,29 +318,16 @@ private fun TopQuietHeader(
             )
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = onToggleTheme,
-                modifier = Modifier.testTag("theme_toggle_button")
-            ) {
-                Icon(
-                    imageVector = if (isDarkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-                    contentDescription = "切換淺色或深色主題",
-                    modifier = Modifier.size(20.dp),
-                    tint = palette.inkSecondary
-                )
-            }
-            IconButton(
-                onClick = onOpenSettings,
-                modifier = Modifier.testTag("top_settings_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Tune,
-                    contentDescription = "設定",
-                    modifier = Modifier.size(20.dp),
-                    tint = palette.inkSecondary
-                )
-            }
+        IconButton(
+            onClick = onOpenSettings,
+            modifier = Modifier.testTag("top_settings_button")
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Tune,
+                contentDescription = "設定",
+                modifier = Modifier.size(20.dp),
+                tint = palette.inkSecondary
+            )
         }
     }
 }

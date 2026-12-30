@@ -58,8 +58,6 @@ class MainActivity : ComponentActivity() {
             SuiShiTheme(darkTheme = isDark) {
                 SuiShiScreen(
                     uiState = uiState,
-                    isDarkTheme = isDark,
-                    onToggleTheme = { viewModel.toggleTheme(isDark) },
                     onSelectMode = viewModel::selectMode,
                     onSelectScope = viewModel::selectScope,
                     onSelectDensity = viewModel::selectDensity,

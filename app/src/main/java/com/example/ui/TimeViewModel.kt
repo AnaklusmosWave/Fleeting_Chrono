@@ -230,13 +230,6 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleTheme(currentlyDark: Boolean) {
-        val next = if (currentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
-        viewModelScope.launch {
-            repository.saveThemeMode(next)
-        }
-    }
-
     fun setInspectedSegment(index: Int?) {
         inspectedIndexFlow.value = index
     }
@@ -272,12 +265,13 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
     fun saveSettings(
         lifeConfig: LifeConfig,
         weekStartDay: WeekStartDay,
-        persistentNotificationEnabled: Boolean
+        persistentNotificationEnabled: Boolean,
+        themeMode: ThemeMode
     ) {
         showLifeDialogFlow.value = false
         inspectedIndexFlow.value = null
         viewModelScope.launch {
-            repository.saveSettings(lifeConfig, weekStartDay, persistentNotificationEnabled)
+            repository.saveSettings(lifeConfig, weekStartDay, persistentNotificationEnabled, themeMode)
         }
     }
 

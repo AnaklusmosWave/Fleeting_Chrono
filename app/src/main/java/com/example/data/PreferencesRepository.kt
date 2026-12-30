@@ -128,7 +128,8 @@ class PreferencesRepository(private val context: Context) {
     suspend fun saveSettings(
         lifeConfig: LifeConfig,
         weekStartDay: WeekStartDay,
-        persistentNotificationEnabled: Boolean
+        persistentNotificationEnabled: Boolean,
+        themeMode: ThemeMode
     ) {
         context.timePreferencesDataStore.edit { prefs ->
             prefs[Keys.BIRTH_YEAR] = lifeConfig.birthDate.year
@@ -137,6 +138,7 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.EXPECTANCY] = lifeConfig.clampedExpectancy
             prefs[Keys.WEEK_START_DAY] = weekStartDay.name
             prefs[Keys.PERSISTENT_NOTIFICATION] = persistentNotificationEnabled
+            prefs[Keys.THEME] = themeMode.name
         }
     }
 
