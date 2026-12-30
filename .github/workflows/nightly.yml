@@ -26,7 +26,19 @@ jobs:
         with:
           persist-credentials: false
 
-      # 本專案工具鏈與 Robolectric (SDK 36) 實測環境為 JDK 21
+      - name: Detect Android project root
+        id: project
+        run: |
+          set -euo pipefail
+          if [ -f "android/gradlew" ]; then
+            echo "dir=android" >> "$GITHUB_OUTPUT"
+            echo "Detected Android project root: android"
+          else
+            echo "dir=." >> "$GITHUB_OUTPUT"
+            echo "Detected Android project root: ."
+          fi
+
+      # 本專案工具鏈與 Robolectric 實測環境為 JDK 21
       - name: Set up JDK 21
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
@@ -44,7 +56,12 @@ jobs:
           fi
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           yes | "$MGR" --licenses > /dev/null 2>&1 || true
-          "$MGR" --install "platform-tools" "platforms;android-37.0" || "$MGR" --install "platform-tools" "platforms;android-37" || true
+          if ! "$MGR" --install "platform-tools" "platforms;android-37.0"; then
+            "$MGR" --install "platform-tools" "platforms;android-37" || {
+              echo "::error::Failed to install Android SDK platform 37"
+              exit 1
+            }
+          fi
 
       - name: Cache Gradle
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -52,11 +69,12 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle.kts', '**/gradle/libs.versions.toml', '**/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: |
             gradle-${{ runner.os }}-
 
       - name: Test and lint
+        working-directory: ${{ steps.project.outputs.dir }}
         run: |
           set -euo pipefail
           chmod +x gradlew
@@ -92,7 +110,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/signing"
           JKS_PATH="$RUNNER_TEMP/signing/release.jks"
-          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n' | base64 --decode > "$JKS_PATH"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$JKS_PATH"
           if [ ! -s "$JKS_PATH" ]; then
             echo "::error::The decoded release keystore is empty"
             exit 1
@@ -110,6 +128,7 @@ jobs:
 
       - name: Build signed release APK
         if: steps.signing.outputs.mode == 'release'
+        working-directory: ${{ steps.project.outputs.dir }}
         env:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -120,10 +139,11 @@ jobs:
       # 若尚未設定 Release Secrets，則自動改用 debug.keystore（標準 Android debug 憑證）
       - name: Prepare debug.keystore (fallback)
         if: steps.signing.outputs.mode == 'debug'
+        working-directory: ${{ steps.project.outputs.dir }}
         run: |
           set -euo pipefail
           if [ -f debug.keystore.base64 ]; then
-            tr -d '\r\n' < debug.keystore.base64 | base64 --decode > debug.keystore
+            tr -d '[:space:]' < debug.keystore.base64 | base64 --decode > debug.keystore
           elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -v \
               -keystore debug.keystore \
@@ -138,6 +158,7 @@ jobs:
 
       - name: Build debug APK (fallback)
         if: steps.signing.outputs.mode == 'debug'
+        working-directory: ${{ steps.project.outputs.dir }}
         run: |
           set -euo pipefail
           ./gradlew --no-daemon :app:assembleDebug
@@ -145,16 +166,17 @@ jobs:
       - name: Verify and prepare APK artifact
         id: artifact
         env:
+          PROJECT_DIR: ${{ steps.project.outputs.dir }}
           BUILD_MODE: ${{ steps.signing.outputs.mode }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
           if [ "$BUILD_MODE" = "release" ]; then
-            SRC_APK="app/build/outputs/apk/release/app-release.apk"
+            SRC_APK="${PROJECT_DIR}/app/build/outputs/apk/release/app-release.apk"
             ASSET_NAME="FleetingChrono-release.apk"
           else
-            SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
+            SRC_APK="${PROJECT_DIR}/app/build/outputs/apk/debug/app-debug.apk"
             ASSET_NAME="FleetingChrono-debug.apk"
           fi
 
@@ -165,12 +187,13 @@ jobs:
           [ -n "$signer" ] || { echo "::error::Android apksigner was not found"; exit 1; }
 
           if [ "$BUILD_MODE" = "release" ]; then
-            # 確保同時寫入相容性最佳的 v1 / v2 / v3 簽章方案（apksigner 會自動依 minSdk 套用）
+            # 確保確實寫入相容性最佳的 v1 / v2 / v3 簽章方案（--min-sdk-version 21 僅影響簽章檢查與寫入，不改變 App minSdk）
             "$signer" sign \
               --ks "$KEYSTORE_PATH" \
               --ks-pass "env:STORE_PASSWORD" \
               --key-pass "env:KEY_PASSWORD" \
               --ks-key-alias upload \
+              --min-sdk-version 21 \
               --v1-signing-enabled true \
               --v2-signing-enabled true \
               --v3-signing-enabled true \
@@ -183,7 +206,20 @@ jobs:
           if [ -n "$zipalign" ]; then
             "$zipalign" -c -P 16 4 "$ASSET_NAME"
           fi
-          "$signer" verify --verbose --min-sdk-version 24 --print-certs "$ASSET_NAME"
+
+          if [ "$BUILD_MODE" = "release" ]; then
+            VERIFY_OUT="$("$signer" verify --verbose --min-sdk-version 21 --print-certs "$ASSET_NAME")"
+            echo "$VERIFY_OUT"
+            for scheme in "v1 scheme" "v2 scheme" "v3 scheme"; do
+              if ! grep -Eq "Verified using ${scheme}.*: true" <<< "$VERIFY_OUT"; then
+                echo "::error::Release APK failed verification for ${scheme}"
+                exit 1
+              fi
+            done
+          else
+            "$signer" verify --verbose --print-certs "$ASSET_NAME"
+          fi
+
           if [ -n "$aapt2" ]; then
             "$aapt2" dump badging "$ASSET_NAME" | grep -E "^(package:|sdkVersion|minSdkVersion|targetSdkVersion|launchable-activity|native-code)" || true
           fi
@@ -192,9 +228,13 @@ jobs:
           cat "${ASSET_NAME}.sha256"
           echo "asset_name=$ASSET_NAME" >> "$GITHUB_OUTPUT"
 
-      - name: Clean up temporary release keystore
-        if: always() && steps.signing.outputs.mode == 'release'
-        run: rm -rf "$RUNNER_TEMP/signing"
+      - name: Clean up temporary keystores
+        if: always()
+        env:
+          PROJECT_DIR: ${{ steps.project.outputs.dir || '.' }}
+        run: |
+          rm -rf "$RUNNER_TEMP/signing"
+          rm -f "${PROJECT_DIR}/debug.keystore"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -211,13 +251,33 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILD_MODE: ${{ steps.signing.outputs.mode }}
           ASSET_NAME: ${{ steps.artifact.outputs.asset_name }}
+          BRANCH_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           set -euo pipefail
           TAG="nightly"
-          BUILD_TIME="$(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M UTC+8')"
+          BUILD_TIME="$(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M:%S CST (UTC+8)')"
           SHORT_SHA="${GITHUB_SHA::7}"
-          TITLE="Nightly Build (#${{ github.run_number }})"
-          NOTES="自動建置於 ${BUILD_TIME}（模式：${BUILD_MODE}，分支：\`${{ github.ref_name }}\`，commit：\`${SHORT_SHA}\`）。"
+          COMMIT_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+          TITLE="Nightly Build (#${RUN_NUMBER}) (${BUILD_MODE})"
+          NOTES="$(cat <<EOF
+          - **建置時間**：\`${BUILD_TIME}\`
+          - **建置模式**：\`${BUILD_MODE}\`
+          - **分支**：\`${BRANCH_NAME}\`
+          - **Commit**：[${SHORT_SHA}](${COMMIT_URL})
+          EOF
+          )"
+
+          # 同步強制更新 nightly tag 指向本次 GITHUB_SHA
+          if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" \
+              -f sha="$GITHUB_SHA" \
+              -F force=true >/dev/null
+          else
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref="refs/tags/${TAG}" \
+              -f sha="$GITHUB_SHA" >/dev/null
+          fi
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$ASSET_NAME" "${ASSET_NAME}.sha256" --clobber
