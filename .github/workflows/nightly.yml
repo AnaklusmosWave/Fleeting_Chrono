@@ -253,18 +253,24 @@ jobs:
           ASSET_NAME: ${{ steps.artifact.outputs.asset_name }}
           BRANCH_NAME: ${{ github.ref_name }}
           RUN_NUMBER: ${{ github.run_number }}
+          EVENT_NAME: ${{ github.event_name }}
+          ACTOR: ${{ github.actor }}
         run: |
           set -euo pipefail
           TAG="nightly"
           BUILD_TIME="$(TZ=Asia/Taipei date '+%Y-%m-%d %H:%M:%S CST (UTC+8)')"
           SHORT_SHA="${GITHUB_SHA::7}"
           COMMIT_URL="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+          FULL_SHA256="$(awk '{print $1}' "${ASSET_NAME}.sha256")"
+          [ -n "$FULL_SHA256" ] || { echo "::error::Failed to read full sha256 from ${ASSET_NAME}.sha256"; exit 1; }
           TITLE="Nightly Build (#${RUN_NUMBER}) (${BUILD_MODE})"
           NOTES="$(cat <<EOF
-          - **建置時間**：\`${BUILD_TIME}\`
-          - **建置模式**：\`${BUILD_MODE}\`
-          - **分支**：\`${BRANCH_NAME}\`
-          - **Commit**：[${SHORT_SHA}](${COMMIT_URL})
+          - 建置時間：${BUILD_TIME}
+          - 建置模式：${BUILD_MODE}
+          - 分支：${BRANCH_NAME}
+          - Commit：[${SHORT_SHA}](${COMMIT_URL})
+          - sha256：\`${FULL_SHA256}\`
+          - trigger：\`${EVENT_NAME}\` by \`${ACTOR}\`
           EOF
           )"
 
