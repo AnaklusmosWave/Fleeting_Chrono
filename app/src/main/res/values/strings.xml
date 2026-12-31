@@ -51,4 +51,9 @@
     <string name="notif_setting_desc">在通知列以進度條與右側百分比顯示目前時間範圍</string>
     <string name="notif_permission_hint">需要開啟系統通知權限才能顯示常駐進度</string>
     <string name="notif_open_system_settings">前往開啟</string>
+    <string name="percent_decimals_title">百分比小數位數</string>
+    <string name="percent_decimals_value">%1$d 位</string>
+    <string name="percent_decimals_preview">預覽 %1$s</string>
+    <string name="cd_percent_decimals_dec">減少小數位數</string>
+    <string name="cd_percent_decimals_inc">增加小數位數</string>
 </resources>

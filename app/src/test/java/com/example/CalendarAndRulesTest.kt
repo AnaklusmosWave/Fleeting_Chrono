@@ -334,4 +334,41 @@ class CalendarAndRulesTest {
             }
         }
     }
+
+    @Test
+    fun formatPercentTruncatesInsteadOfRoundingUp() {
+        val taipei = TimeZone.getTimeZone("Asia/Taipei")
+        val cal = Calendar.getInstance(taipei).apply {
+            clear()
+            set(2026, Calendar.DECEMBER, 31, 23, 35, 0)
+        }
+        val lateNight = TimeCalendarEngine.buildSnapshot(
+            nowMillis = cal.timeInMillis,
+            scope = TimeScope.YEAR,
+            density = DisplayDensity.CONTINUOUS,
+            lifeConfig = LifeConfig(),
+            timeZone = taipei
+        )
+        assertTrue(lateNight.overallProgress > 0.99995 && lateNight.overallProgress < 1.0)
+        assertEquals("99.99%", TimeCalendarEngine.formatPercent(lateNight.overallProgress, 2))
+
+        cal.set(2026, Calendar.DECEMBER, 31, 23, 59, 59)
+        cal.set(Calendar.MILLISECOND, 999)
+        val oneMsLeft = TimeCalendarEngine.buildSnapshot(
+            nowMillis = cal.timeInMillis,
+            scope = TimeScope.YEAR,
+            density = DisplayDensity.CONTINUOUS,
+            lifeConfig = LifeConfig(),
+            timeZone = taipei
+        )
+        assertEquals("99.99%", TimeCalendarEngine.formatPercent(oneMsLeft.overallProgress, 2))
+        assertEquals("99.9%", TimeCalendarEngine.formatPercent(oneMsLeft.overallProgress, 1))
+
+        assertEquals("0.00%", TimeCalendarEngine.formatPercent(0.0, 2))
+        assertEquals("29.00%", TimeCalendarEngine.formatPercent(0.29, 2))
+        assertEquals("57.00%", TimeCalendarEngine.formatPercent(0.57, 2))
+        assertEquals("99.99%", TimeCalendarEngine.formatPercent(0.9999999999999999, 2))
+        assertEquals("100.00%", TimeCalendarEngine.formatPercent(1.0, 2))
+        assertEquals("0.00%", TimeCalendarEngine.formatPercent(Double.NaN, 2))
+    }
 }

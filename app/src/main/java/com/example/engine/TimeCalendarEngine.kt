@@ -8,6 +8,8 @@ import com.example.model.TimeScope
 import com.example.model.TimeSegment
 import com.example.model.TimeSnapshot
 import com.example.model.WeekStartDay
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.floor
@@ -966,8 +968,11 @@ object TimeCalendarEngine {
     }
 
     fun formatPercent(progress: Double, decimals: Int = 2): String {
-        val pct = (progress * 100.0).coerceIn(0.0, 100.0)
-        return "%.${decimals}f%%".format(pct)
+        val clamped = if (progress.isFinite()) progress.coerceIn(0.0, 1.0) else 0.0
+        val truncated = BigDecimal.valueOf(clamped)
+            .movePointRight(2)
+            .setScale(decimals, RoundingMode.FLOOR)
+        return "${truncated.toPlainString()}%"
     }
 
     private fun twoDigit(value: Int): String = if (value < 10) "0$value" else value.toString()

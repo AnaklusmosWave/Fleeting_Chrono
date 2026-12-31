@@ -167,7 +167,8 @@ fun GridVisualization(
     inspectedSegmentIndex: Int?,
     onSelectSegment: (Int?) -> Unit,
     modifier: Modifier = Modifier,
-    showScaleLabels: Boolean = true
+    showScaleLabels: Boolean = true,
+    percentDecimals: Int = 2
 ) {
     val palette = LocalSuiShiPalette.current
     val currentInspected by rememberUpdatedState(inspectedSegmentIndex)
@@ -304,7 +305,10 @@ fun GridVisualization(
             return segIdx.takeIf { it >= 0 }
         }
 
-        val percentText = TimeCalendarEngine.formatPercent(snapshot.overallProgress, decimals = 2)
+        val percentText = TimeCalendarEngine.formatPercent(
+            snapshot.overallProgress,
+            decimals = percentDecimals
+        )
 
         val canvasModifier = Modifier
             .fillMaxWidth()

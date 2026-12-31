@@ -39,6 +39,7 @@ class PreferencesRepository(private val context: Context) {
         val WEEK_START_DAY = stringPreferencesKey("week_start_day")
         val SHOW_SCALE_LABELS = booleanPreferencesKey("show_scale_labels")
         val PERSISTENT_NOTIFICATION = booleanPreferencesKey("persistent_notification_enabled")
+        val PERCENT_DECIMALS = intPreferencesKey("percent_decimals")
     }
 
     val preferencesFlow: Flow<TimePreferences> = context.timePreferencesDataStore.data.map { prefs ->
@@ -66,6 +67,8 @@ class PreferencesRepository(private val context: Context) {
 
         val showScaleLabels = prefs[Keys.SHOW_SCALE_LABELS] ?: true
         val persistentNotificationEnabled = prefs[Keys.PERSISTENT_NOTIFICATION] ?: false
+        val percentDecimals = (prefs[Keys.PERCENT_DECIMALS] ?: TimePreferences.DEFAULT_PERCENT_DECIMALS)
+            .coerceIn(TimePreferences.MIN_PERCENT_DECIMALS, TimePreferences.MAX_PERCENT_DECIMALS)
 
         val birthYear = (prefs[Keys.BIRTH_YEAR] ?: 1995).coerceIn(1900, 2100)
         val birthMonth = (prefs[Keys.BIRTH_MONTH] ?: 6).coerceIn(1, 12)
@@ -81,6 +84,7 @@ class PreferencesRepository(private val context: Context) {
             weekStartDay = weekStartDay,
             showScaleLabels = showScaleLabels,
             persistentNotificationEnabled = persistentNotificationEnabled,
+            percentDecimals = percentDecimals,
             lifeConfig = LifeConfig(
                 birthDate = SimpleDate(birthYear, birthMonth, birthDay),
                 expectancyYears = expectancy
@@ -129,7 +133,8 @@ class PreferencesRepository(private val context: Context) {
         lifeConfig: LifeConfig,
         weekStartDay: WeekStartDay,
         persistentNotificationEnabled: Boolean,
-        themeMode: ThemeMode
+        themeMode: ThemeMode,
+        percentDecimals: Int
     ) {
         context.timePreferencesDataStore.edit { prefs ->
             prefs[Keys.BIRTH_YEAR] = lifeConfig.birthDate.year
@@ -139,6 +144,10 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.WEEK_START_DAY] = weekStartDay.name
             prefs[Keys.PERSISTENT_NOTIFICATION] = persistentNotificationEnabled
             prefs[Keys.THEME] = themeMode.name
+            prefs[Keys.PERCENT_DECIMALS] = percentDecimals.coerceIn(
+                TimePreferences.MIN_PERCENT_DECIMALS,
+                TimePreferences.MAX_PERCENT_DECIMALS
+            )
         }
     }
 

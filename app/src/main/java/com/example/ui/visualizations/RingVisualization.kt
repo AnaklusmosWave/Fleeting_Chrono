@@ -50,7 +50,8 @@ fun RingVisualization(
     inspectedSegmentIndex: Int?,
     onSelectSegment: (Int?) -> Unit,
     modifier: Modifier = Modifier,
-    showScaleLabels: Boolean = true
+    showScaleLabels: Boolean = true,
+    percentDecimals: Int = 2
 ) {
     val palette = LocalSuiShiPalette.current
     val currentInspected by rememberUpdatedState(inspectedSegmentIndex)
@@ -99,7 +100,10 @@ fun RingVisualization(
                 ?: segments.lastIndex
         }
 
-        val percentText = TimeCalendarEngine.formatPercent(snapshot.overallProgress, decimals = 2)
+        val percentText = TimeCalendarEngine.formatPercent(
+            snapshot.overallProgress,
+            decimals = percentDecimals
+        )
         val remainingText = TimeCalendarEngine.formatCompactRemaining(snapshot.remainingMillis, snapshot.scope)
 
         Canvas(
@@ -403,11 +407,38 @@ fun RingVisualization(
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(4.dp))
+            val isCompactRing = ringBoxSize < 260.dp
+            val basePercentStyle = if (isCompactRing) {
+                NumericTextStyles.heroPercentCompact
+            } else {
+                NumericTextStyles.heroPercent
+            }
+            val percentStyle = when {
+                percentDecimals >= 6 -> basePercentStyle.copy(
+                    fontSize = if (isCompactRing) 20.sp else 23.sp,
+                    lineHeight = if (isCompactRing) 26.sp else 30.sp
+                )
+                percentDecimals == 5 -> basePercentStyle.copy(
+                    fontSize = if (isCompactRing) 22.sp else 26.sp,
+                    lineHeight = if (isCompactRing) 28.sp else 32.sp
+                )
+                percentDecimals == 4 -> basePercentStyle.copy(
+                    fontSize = if (isCompactRing) 25.sp else 30.sp,
+                    lineHeight = if (isCompactRing) 31.sp else 36.sp
+                )
+                percentDecimals == 3 -> basePercentStyle.copy(
+                    fontSize = if (isCompactRing) 28.sp else 34.sp,
+                    lineHeight = if (isCompactRing) 34.sp else 40.sp
+                )
+                else -> basePercentStyle
+            }
             Text(
                 text = percentText,
-                style = if (ringBoxSize < 260.dp) NumericTextStyles.heroPercentCompact else NumericTextStyles.heroPercent,
+                style = percentStyle,
                 color = palette.inkPrimary,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(

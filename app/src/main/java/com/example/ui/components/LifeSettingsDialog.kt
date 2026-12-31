@@ -64,6 +64,7 @@ import com.example.engine.TimeCalendarEngine
 import com.example.model.LifeConfig
 import com.example.model.SimpleDate
 import com.example.model.ThemeMode
+import com.example.model.TimePreferences
 import com.example.model.WeekStartDay
 import com.example.notification.ProgressNotificationManager
 import com.example.ui.theme.LocalSuiShiPalette
@@ -76,9 +77,10 @@ fun LifeSettingsDialog(
     initialWeekStartDay: WeekStartDay,
     initialPersistentNotificationEnabled: Boolean,
     initialThemeMode: ThemeMode,
+    initialPercentDecimals: Int,
     currentYear: Int,
     onDismiss: () -> Unit,
-    onSave: (LifeConfig, WeekStartDay, Boolean, ThemeMode) -> Unit
+    onSave: (LifeConfig, WeekStartDay, Boolean, ThemeMode, Int) -> Unit
 ) {
     val palette = LocalSuiShiPalette.current
     val context = LocalContext.current
@@ -86,6 +88,14 @@ fun LifeSettingsDialog(
 
     var themeMode by remember(initialThemeMode) { mutableStateOf(initialThemeMode) }
     var weekStartDay by remember(initialWeekStartDay) { mutableStateOf(initialWeekStartDay) }
+    var percentDecimals by remember(initialPercentDecimals) {
+        mutableIntStateOf(
+            initialPercentDecimals.coerceIn(
+                TimePreferences.MIN_PERCENT_DECIMALS,
+                TimePreferences.MAX_PERCENT_DECIMALS
+            )
+        )
+    }
     var persistentNotification by remember(initialPersistentNotificationEnabled) {
         mutableStateOf(initialPersistentNotificationEnabled)
     }
@@ -248,6 +258,49 @@ fun LifeSettingsDialog(
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(20.dp))
+                HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
+                Spacer(modifier = Modifier.height(18.dp))
+
+                // Percentage decimal places (0..6, truncated downward)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.percent_decimals_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.inkSecondary
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.percent_decimals_preview,
+                            TimeCalendarEngine.formatPercent(0.99999999, percentDecimals)
+                        ),
+                        style = NumericTextStyles.inspectorMeta,
+                        color = if (palette.isDark) palette.sand else palette.sandDeep
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                DateStepperRow(
+                    label = "小數位數",
+                    valueText = stringResource(R.string.percent_decimals_value, percentDecimals),
+                    canDec = percentDecimals > TimePreferences.MIN_PERCENT_DECIMALS,
+                    canInc = percentDecimals < TimePreferences.MAX_PERCENT_DECIMALS,
+                    onDec = {
+                        percentDecimals = (percentDecimals - 1).coerceAtLeast(
+                            TimePreferences.MIN_PERCENT_DECIMALS
+                        )
+                    },
+                    onInc = {
+                        percentDecimals = (percentDecimals + 1).coerceAtMost(
+                            TimePreferences.MAX_PERCENT_DECIMALS
+                        )
+                    },
+                    testTagPrefix = "percent_decimals"
+                )
 
                 Spacer(modifier = Modifier.height(20.dp))
                 HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
@@ -503,7 +556,8 @@ fun LifeSettingsDialog(
                                 ),
                                 weekStartDay,
                                 persistentNotification,
-                                themeMode
+                                themeMode,
+                                percentDecimals
                             )
                         },
                         colors = ButtonDefaults.buttonColors(

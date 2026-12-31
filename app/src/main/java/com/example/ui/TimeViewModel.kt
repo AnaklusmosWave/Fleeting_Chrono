@@ -59,7 +59,8 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
                     old.persistentNotificationEnabled == new.persistentNotificationEnabled &&
                         old.scope == new.scope &&
                         old.lifeConfig == new.lifeConfig &&
-                        old.weekStartDay == new.weekStartDay
+                        old.weekStartDay == new.weekStartDay &&
+                        old.percentDecimals == new.percentDecimals
                 }
                 .collect { prefs ->
                     ProgressNotificationManager.sync(getApplication(), prefs)
@@ -266,12 +267,19 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
         lifeConfig: LifeConfig,
         weekStartDay: WeekStartDay,
         persistentNotificationEnabled: Boolean,
-        themeMode: ThemeMode
+        themeMode: ThemeMode,
+        percentDecimals: Int
     ) {
         showLifeDialogFlow.value = false
         inspectedIndexFlow.value = null
         viewModelScope.launch {
-            repository.saveSettings(lifeConfig, weekStartDay, persistentNotificationEnabled, themeMode)
+            repository.saveSettings(
+                lifeConfig,
+                weekStartDay,
+                persistentNotificationEnabled,
+                themeMode,
+                percentDecimals
+            )
         }
     }
 

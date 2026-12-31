@@ -138,7 +138,10 @@ object ProgressNotificationManager {
             weekStartDay = prefs.weekStartDay
         )
         val progressInt = (snapshot.overallProgress * PROGRESS_MAX).toInt().coerceIn(0, PROGRESS_MAX)
-        val percentText = TimeCalendarEngine.formatPercent(snapshot.overallProgress, decimals = 2)
+        val percentText = TimeCalendarEngine.formatPercent(
+            snapshot.overallProgress,
+            decimals = prefs.percentDecimals
+        )
         val titleText = when {
             snapshot.scopeTitle.startsWith(snapshot.scope.label) -> snapshot.scopeTitle
             else -> "${snapshot.scope.label} · ${snapshot.scopeTitle}"

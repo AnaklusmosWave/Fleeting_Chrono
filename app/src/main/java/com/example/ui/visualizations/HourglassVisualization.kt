@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.engine.TimeCalendarEngine
 import com.example.model.TimeSnapshot
 import com.example.model.ViewCombinationRules
@@ -144,7 +145,8 @@ fun HourglassVisualization(
     inspectedSegmentIndex: Int?,
     onSelectSegment: (Int?) -> Unit,
     modifier: Modifier = Modifier,
-    showScaleLabels: Boolean = true
+    showScaleLabels: Boolean = true,
+    percentDecimals: Int = 2
 ) {
     val palette = LocalSuiShiPalette.current
     val currentInspected by rememberUpdatedState(inspectedSegmentIndex)
@@ -178,7 +180,15 @@ fun HourglassVisualization(
         }
     }
 
-    val percentText = TimeCalendarEngine.formatPercent(snapshot.overallProgress, decimals = 2)
+    val percentText = TimeCalendarEngine.formatPercent(
+        snapshot.overallProgress,
+        decimals = percentDecimals
+    )
+    val percentStyle = when {
+        percentDecimals >= 6 -> NumericTextStyles.heroPercentCompact.copy(fontSize = 24.sp, lineHeight = 30.sp)
+        percentDecimals == 5 -> NumericTextStyles.heroPercentCompact.copy(fontSize = 28.sp, lineHeight = 34.sp)
+        else -> NumericTextStyles.heroPercentCompact
+    }
 
     Column(
         modifier = modifier.fillMaxSize(),
@@ -188,8 +198,10 @@ fun HourglassVisualization(
         // Quiet hero percentage above glass
         Text(
             text = percentText,
-            style = NumericTextStyles.heroPercentCompact,
-            color = palette.inkPrimary
+            style = percentStyle,
+            color = palette.inkPrimary,
+            maxLines = 1,
+            softWrap = false
         )
         Spacer(modifier = Modifier.height(2.dp))
         Text(

@@ -85,8 +85,15 @@ data class TimePreferences(
     val weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
     val showScaleLabels: Boolean = true,
     val persistentNotificationEnabled: Boolean = false,
+    val percentDecimals: Int = DEFAULT_PERCENT_DECIMALS,
     val lifeConfig: LifeConfig = LifeConfig()
-)
+) {
+    companion object {
+        const val MIN_PERCENT_DECIMALS = 0
+        const val MAX_PERCENT_DECIMALS = 6
+        const val DEFAULT_PERCENT_DECIMALS = 2
+    }
+}
 
 data class TimeSegment(
     val index: Int,

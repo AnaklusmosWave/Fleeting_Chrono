@@ -49,7 +49,8 @@ fun InspectorBar(
     snapshot: TimeSnapshot,
     inspectedSegmentIndex: Int?,
     onClear: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    percentDecimals: Int = 2
 ) {
     val palette = LocalSuiShiPalette.current
     val inspected = inspectedSegmentIndex?.let { snapshot.segments.getOrNull(it) }
@@ -73,7 +74,7 @@ fun InspectorBar(
             val statusLabel = when (item.status) {
                 SegmentStatus.PAST -> "已度過"
                 SegmentStatus.FUTURE -> "尚未到來"
-                SegmentStatus.CURRENT -> "進行中 ${TimeCalendarEngine.formatPercent(item.progress, 1)}"
+                SegmentStatus.CURRENT -> "進行中 ${TimeCalendarEngine.formatPercent(item.progress, percentDecimals)}"
             }
             val badgeBg = when (item.status) {
                 SegmentStatus.PAST -> palette.sand.copy(alpha = 0.20f)
@@ -113,7 +114,8 @@ fun InspectorBar(
                                 style = MaterialTheme.typography.titleSmall,
                                 color = palette.inkPrimary,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
                             )
                             Box(
                                 modifier = Modifier
