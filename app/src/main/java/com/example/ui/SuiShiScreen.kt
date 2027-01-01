@@ -218,7 +218,7 @@ fun SuiShiScreen(
                             .padding(
                                 start = if (prefs.mode == VisualizationMode.GRID) 0.dp else 20.dp,
                                 end = if (prefs.mode == VisualizationMode.GRID) 0.dp else 20.dp,
-                                top = if (prefs.mode == VisualizationMode.GRID) 2.dp else 8.dp,
+                                top = 8.dp,
                                 bottom = 8.dp
                             ),
                         contentAlignment = Alignment.Center
