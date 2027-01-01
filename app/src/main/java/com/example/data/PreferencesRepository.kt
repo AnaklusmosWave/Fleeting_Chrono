@@ -42,6 +42,7 @@ class PreferencesRepository(private val context: Context) {
         val WEEK_START_DAY = stringPreferencesKey("week_start_day")
         val SHOW_SCALE_LABELS = booleanPreferencesKey("show_scale_labels")
         val SHOW_ELAPSED_REMAINING = booleanPreferencesKey("show_elapsed_remaining")
+        val KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
         val PERCENT_DISPLAY_MODE = stringPreferencesKey("percent_display_mode")
         val PERSISTENT_NOTIFICATION = booleanPreferencesKey("persistent_notification_enabled")
         val PERCENT_DECIMALS = intPreferencesKey("percent_decimals")
@@ -87,6 +88,7 @@ class PreferencesRepository(private val context: Context) {
 
         val showScaleLabels = prefs[Keys.SHOW_SCALE_LABELS] ?: true
         val showElapsedRemaining = prefs[Keys.SHOW_ELAPSED_REMAINING] ?: true
+        val keepScreenOn = prefs[Keys.KEEP_SCREEN_ON] ?: false
         val percentDisplayMode = prefs[Keys.PERCENT_DISPLAY_MODE]?.let { name ->
             runCatching { PercentDisplayMode.valueOf(name) }.getOrNull()
         } ?: PercentDisplayMode.ELAPSED
@@ -108,6 +110,7 @@ class PreferencesRepository(private val context: Context) {
             weekStartDay = weekStartDay,
             showScaleLabels = showScaleLabels,
             showElapsedRemaining = showElapsedRemaining,
+            keepScreenOn = keepScreenOn,
             percentDisplayMode = percentDisplayMode,
             persistentNotificationEnabled = persistentNotificationEnabled,
             percentDecimals = percentDecimals,
@@ -208,6 +211,12 @@ class PreferencesRepository(private val context: Context) {
     suspend fun saveShowElapsedRemaining(show: Boolean) {
         context.timePreferencesDataStore.edit { prefs ->
             prefs[Keys.SHOW_ELAPSED_REMAINING] = show
+        }
+    }
+
+    suspend fun saveKeepScreenOn(enabled: Boolean) {
+        context.timePreferencesDataStore.edit { prefs ->
+            prefs[Keys.KEEP_SCREEN_ON] = enabled
         }
     }
 

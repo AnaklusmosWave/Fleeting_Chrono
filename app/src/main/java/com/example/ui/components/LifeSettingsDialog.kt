@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +32,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
@@ -39,15 +43,16 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -63,7 +68,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -83,6 +87,7 @@ import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LifeSettingsDialog(
     preferences: TimePreferences,
@@ -94,6 +99,7 @@ fun LifeSettingsDialog(
     onSetPercentDecimals: (Int) -> Unit,
     onSetPercentDisplayMode: (PercentDisplayMode) -> Unit,
     onSetShowElapsedRemaining: (Boolean) -> Unit,
+    onSetKeepScreenOn: (Boolean) -> Unit,
     onSetPersistentNotificationEnabled: (Boolean) -> Unit,
     onUpdateCustomDuration: (CustomDurationConfig) -> Unit,
     onResetCustomStartToNow: () -> Unit,
@@ -182,19 +188,27 @@ fun LifeSettingsDialog(
         onUpdateCustomDuration(next)
     }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            tonalElevation = 2.dp
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        scrimColor = palette.inkPrimary.copy(alpha = if (palette.isDark) 0.45f else 0.18f),
+        tonalElevation = 0.dp,
+        dragHandle = { BottomSheetDefaults.DragHandle(color = palette.hairline) },
+        contentWindowInsets = { WindowInsets(0) },
+        modifier = Modifier.statusBarsPadding()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 22.dp)
+                .padding(top = 4.dp, bottom = 22.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(22.dp)
-            ) {
                 Text(
                     text = "設定",
                     style = MaterialTheme.typography.titleMedium,
@@ -325,6 +339,17 @@ fun LifeSettingsDialog(
                     checked = preferences.showElapsedRemaining,
                     onCheckedChange = onSetShowElapsedRemaining,
                     testTag = "show_elapsed_remaining_switch"
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Keep screen on toggle (FLAG_KEEP_SCREEN_ON)
+                SettingsSwitchRow(
+                    title = stringResource(R.string.keep_screen_on_title),
+                    description = stringResource(R.string.keep_screen_on_desc),
+                    checked = preferences.keepScreenOn,
+                    onCheckedChange = onSetKeepScreenOn,
+                    testTag = "keep_screen_on_switch"
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -648,7 +673,6 @@ fun LifeSettingsDialog(
                         Text(stringResource(R.string.settings_done))
                     }
                 }
-            }
         }
     }
 

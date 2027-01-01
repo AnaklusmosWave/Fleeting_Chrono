@@ -141,6 +141,7 @@ data class TimePreferences(
     val weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
     val showScaleLabels: Boolean = true,
     val showElapsedRemaining: Boolean = true,
+    val keepScreenOn: Boolean = false,
     val percentDisplayMode: PercentDisplayMode = PercentDisplayMode.ELAPSED,
     val persistentNotificationEnabled: Boolean = false,
     val percentDecimals: Int = DEFAULT_PERCENT_DECIMALS,

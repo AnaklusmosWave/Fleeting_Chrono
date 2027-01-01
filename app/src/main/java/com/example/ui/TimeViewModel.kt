@@ -338,6 +338,12 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setKeepScreenOn(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.saveKeepScreenOn(enabled)
+        }
+    }
+
     fun setPersistentNotificationEnabled(enabled: Boolean) {
         viewModelScope.launch {
             repository.savePersistentNotificationEnabled(enabled)

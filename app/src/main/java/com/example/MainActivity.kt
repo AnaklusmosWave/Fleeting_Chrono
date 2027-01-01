@@ -2,6 +2,7 @@ package com.example
 
 import android.app.Activity
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -52,6 +53,11 @@ class MainActivity : ComponentActivity() {
                     val controller = WindowCompat.getInsetsController(window, view)
                     controller.isAppearanceLightStatusBars = !isDark
                     controller.isAppearanceLightNavigationBars = !isDark
+                    if (uiState.preferences.keepScreenOn) {
+                        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    } else {
+                        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
                 }
             }
 
@@ -71,6 +77,7 @@ class MainActivity : ComponentActivity() {
                     onSetPercentDecimals = viewModel::setPercentDecimals,
                     onSetPercentDisplayMode = viewModel::setPercentDisplayMode,
                     onSetShowElapsedRemaining = viewModel::setShowElapsedRemaining,
+                    onSetKeepScreenOn = viewModel::setKeepScreenOn,
                     onSetPersistentNotificationEnabled = viewModel::setPersistentNotificationEnabled,
                     onUpdateCustomDuration = viewModel::updateCustomDuration,
                     onResetCustomStartToNow = viewModel::resetCustomStartToNow,

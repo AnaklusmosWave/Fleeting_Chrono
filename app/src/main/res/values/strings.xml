@@ -63,6 +63,8 @@
     <string name="percent_display_mode_title">百分比顯示方式</string>
     <string name="show_elapsed_remaining_title">顯示經過與剩餘時間</string>
     <string name="show_elapsed_remaining_desc">在主畫面與展開通知中顯示經過與剩餘時間</string>
+    <string name="keep_screen_on_title">螢幕恆亮</string>
+    <string name="keep_screen_on_desc">停留在本畫面時保持螢幕開啟</string>
     <string name="custom_scope_settings_title">自訂時間範圍</string>
     <string name="custom_scope_restart">從現在重新開始</string>
     <string name="custom_scope_quick_action">調整自訂</string>
