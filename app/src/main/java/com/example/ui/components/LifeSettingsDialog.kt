@@ -26,14 +26,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -41,6 +47,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -72,6 +79,8 @@ import com.example.model.WeekStartDay
 import com.example.notification.ProgressNotificationManager
 import com.example.ui.theme.LocalSuiShiPalette
 import com.example.ui.theme.NumericTextStyles
+import java.util.Calendar
+import java.util.TimeZone
 import kotlin.math.roundToInt
 
 @Composable
@@ -98,6 +107,7 @@ fun LifeSettingsDialog(
         mutableStateOf(ProgressNotificationManager.hasNotificationPermission(context))
     }
     var showPermissionHint by remember { mutableStateOf(false) }
+    var showBirthDatePicker by remember { mutableStateOf(false) }
 
     // Local slider preview state so dragging stays silky smooth; commits on release.
     var sliderExpectancy by remember(preferences.lifeConfig.clampedExpectancy) {
@@ -132,7 +142,6 @@ fun LifeSettingsDialog(
     }
 
     val birth = preferences.lifeConfig.birthDate
-    val maxDayInMonth = TimeCalendarEngine.daysInMonth(birth.year, birth.month)
     val minBirthYear = 1920
     val maxBirthYear = currentYear.coerceAtLeast(2020)
 
@@ -491,37 +500,41 @@ fun LifeSettingsDialog(
                     color = palette.inkPrimary
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                SectionLabel("出生日期")
-                Spacer(modifier = Modifier.height(10.dp))
 
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DateStepperRow(
-                        label = "年",
-                        valueText = "${birth.year}",
-                        canDec = birth.year > minBirthYear,
-                        canInc = birth.year < maxBirthYear,
-                        onDec = { updateBirth(year = birth.year - 1) },
-                        onInc = { updateBirth(year = birth.year + 1) },
-                        testTagPrefix = "birth_year"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.canvasBg)
+                        .border(0.75.dp, palette.hairline, RoundedCornerShape(10.dp))
+                        .clickable { showBirthDatePicker = true }
+                        .padding(horizontal = 14.dp)
+                        .testTag("birth_date_picker_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "出生日期",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.inkSecondary
                     )
-                    DateStepperRow(
-                        label = "月",
-                        valueText = "%02d".format(birth.month),
-                        canDec = birth.month > 1,
-                        canInc = birth.month < 12,
-                        onDec = { updateBirth(month = birth.month - 1) },
-                        onInc = { updateBirth(month = birth.month + 1) },
-                        testTagPrefix = "birth_month"
-                    )
-                    DateStepperRow(
-                        label = "日",
-                        valueText = "%02d".format(birth.day),
-                        canDec = birth.day > 1,
-                        canInc = birth.day < maxDayInMonth,
-                        onDec = { updateBirth(day = birth.day - 1) },
-                        onInc = { updateBirth(day = birth.day + 1) },
-                        testTagPrefix = "birth_day"
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = birth.formatSlash(),
+                            style = NumericTextStyles.metricValue,
+                            color = palette.inkPrimary
+                        )
+                        Icon(
+                            imageVector = Icons.Outlined.CalendarToday,
+                            contentDescription = "選擇出生日期",
+                            modifier = Modifier.size(16.dp),
+                            tint = palette.inkMuted
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
@@ -637,6 +650,111 @@ fun LifeSettingsDialog(
                 }
             }
         }
+    }
+
+    if (showBirthDatePicker) {
+        BirthDatePickerDialog(
+            initialDate = birth,
+            minYear = minBirthYear,
+            maxYear = maxBirthYear,
+            nowMillis = nowMillis,
+            onDismiss = { showBirthDatePicker = false },
+            onConfirm = { picked ->
+                updateBirth(year = picked.year, month = picked.month, day = picked.day)
+                showBirthDatePicker = false
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BirthDatePickerDialog(
+    initialDate: SimpleDate,
+    minYear: Int,
+    maxYear: Int,
+    nowMillis: Long,
+    onDismiss: () -> Unit,
+    onConfirm: (SimpleDate) -> Unit
+) {
+    val palette = LocalSuiShiPalette.current
+    val utc = remember { TimeZone.getTimeZone("UTC") }
+    val initialUtcMillis = remember(initialDate) {
+        TimeCalendarEngine.startOfDayMillis(initialDate, utc)
+    }
+    val maxUtcMillis = remember(nowMillis / 60_000L) {
+        val localCal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val today = SimpleDate(
+            year = localCal.get(Calendar.YEAR),
+            month = localCal.get(Calendar.MONTH) + 1,
+            day = localCal.get(Calendar.DAY_OF_MONTH)
+        )
+        TimeCalendarEngine.startOfDayMillis(today, utc)
+    }
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = initialUtcMillis.coerceAtMost(maxUtcMillis),
+        yearRange = minYear..maxYear,
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean = utcTimeMillis <= maxUtcMillis
+            override fun isSelectableYear(year: Int): Boolean = year in minYear..maxYear
+        }
+    )
+
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val millis = datePickerState.selectedDateMillis ?: return@TextButton
+                    val cal = Calendar.getInstance(utc).apply { timeInMillis = millis }
+                    onConfirm(
+                        SimpleDate(
+                            year = cal.get(Calendar.YEAR),
+                            month = cal.get(Calendar.MONTH) + 1,
+                            day = cal.get(Calendar.DAY_OF_MONTH)
+                        )
+                    )
+                },
+                modifier = Modifier.testTag("birth_date_picker_confirm")
+            ) {
+                Text(
+                    text = "確定",
+                    color = if (palette.isDark) palette.sand else palette.sandDeep
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("birth_date_picker_cancel")
+            ) {
+                Text("取消", color = palette.inkSecondary)
+            }
+        },
+        colors = DatePickerDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+        )
+    ) {
+        DatePicker(
+            state = datePickerState,
+            colors = DatePickerDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                titleContentColor = palette.inkSecondary,
+                headlineContentColor = palette.inkPrimary,
+                weekdayContentColor = palette.inkMuted,
+                subheadContentColor = palette.inkSecondary,
+                yearContentColor = palette.inkPrimary,
+                currentYearContentColor = if (palette.isDark) palette.sand else palette.sandDeep,
+                selectedYearContentColor = palette.canvasBg,
+                selectedYearContainerColor = palette.inkPrimary,
+                dayContentColor = palette.inkPrimary,
+                disabledDayContentColor = palette.inkMuted.copy(alpha = 0.35f),
+                selectedDayContentColor = palette.canvasBg,
+                selectedDayContainerColor = palette.inkPrimary,
+                todayContentColor = if (palette.isDark) palette.sand else palette.sandDeep,
+                todayDateBorderColor = palette.sand
+            )
+        )
     }
 }
 
