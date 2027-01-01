@@ -217,25 +217,33 @@ private fun ControlPanelContent(
                     style = MaterialTheme.typography.labelSmall,
                     color = palette.inkMuted
                 )
-                if (preferences.scope == TimeScope.LIFE) {
+                if (preferences.scope == TimeScope.LIFE || preferences.scope == TimeScope.CUSTOM) {
+                    val quickLabel = if (preferences.scope == TimeScope.CUSTOM) {
+                        preferences.customDuration.formatDurationLabel()
+                    } else {
+                        "${preferences.lifeConfig.birthDate.year} · ${preferences.lifeConfig.clampedExpectancy}歲"
+                    }
                     Row(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { onOpenLifeSettings() }
                             .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("dock_life_settings_button"),
+                            .testTag(
+                                if (preferences.scope == TimeScope.CUSTOM) "dock_custom_settings_button"
+                                else "dock_life_settings_button"
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Tune,
-                            contentDescription = "人生時間設定",
+                            contentDescription = if (preferences.scope == TimeScope.CUSTOM) "調整自訂時間" else "人生時間設定",
                             modifier = Modifier.size(14.dp),
                             tint = if (palette.isDark) palette.sand else palette.sandDeep
                         )
                         Text(
-                            text = "${preferences.lifeConfig.birthDate.year} · ${preferences.lifeConfig.clampedExpectancy}歲",
+                            text = quickLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (palette.isDark) palette.sand else palette.sandDeep
                         )

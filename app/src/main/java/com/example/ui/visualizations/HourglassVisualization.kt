@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.engine.TimeCalendarEngine
+import com.example.model.PercentDisplayMode
 import com.example.model.TimeSnapshot
 import com.example.model.ViewCombinationRules
 import com.example.ui.theme.LocalSuiShiPalette
@@ -146,7 +147,8 @@ fun HourglassVisualization(
     onSelectSegment: (Int?) -> Unit,
     modifier: Modifier = Modifier,
     showScaleLabels: Boolean = true,
-    percentDecimals: Int = 2
+    percentDecimals: Int = 2,
+    percentDisplayMode: PercentDisplayMode = PercentDisplayMode.ELAPSED
 ) {
     val palette = LocalSuiShiPalette.current
     val currentInspected by rememberUpdatedState(inspectedSegmentIndex)
@@ -180,8 +182,9 @@ fun HourglassVisualization(
         }
     }
 
-    val percentText = TimeCalendarEngine.formatPercent(
+    val percentText = TimeCalendarEngine.formatPercentForMode(
         snapshot.overallProgress,
+        percentDisplayMode,
         decimals = percentDecimals
     )
     val percentStyle = when {

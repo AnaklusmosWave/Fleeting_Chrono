@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,7 +62,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.R
 import com.example.engine.TimeCalendarEngine
+import com.example.model.CustomDurationConfig
 import com.example.model.LifeConfig
+import com.example.model.PercentDisplayMode
 import com.example.model.SimpleDate
 import com.example.model.ThemeMode
 import com.example.model.TimePreferences
@@ -73,41 +76,33 @@ import kotlin.math.roundToInt
 
 @Composable
 fun LifeSettingsDialog(
-    initialConfig: LifeConfig,
-    initialWeekStartDay: WeekStartDay,
-    initialPersistentNotificationEnabled: Boolean,
-    initialThemeMode: ThemeMode,
-    initialPercentDecimals: Int,
+    preferences: TimePreferences,
     currentYear: Int,
+    nowMillis: Long,
     onDismiss: () -> Unit,
-    onSave: (LifeConfig, WeekStartDay, Boolean, ThemeMode, Int) -> Unit
+    onSetThemeMode: (ThemeMode) -> Unit,
+    onSetWeekStartDay: (WeekStartDay) -> Unit,
+    onSetPercentDecimals: (Int) -> Unit,
+    onSetPercentDisplayMode: (PercentDisplayMode) -> Unit,
+    onSetShowElapsedRemaining: (Boolean) -> Unit,
+    onSetPersistentNotificationEnabled: (Boolean) -> Unit,
+    onUpdateCustomDuration: (CustomDurationConfig) -> Unit,
+    onResetCustomStartToNow: () -> Unit,
+    onUpdateLifeConfig: (LifeConfig) -> Unit
 ) {
     val palette = LocalSuiShiPalette.current
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    var themeMode by remember(initialThemeMode) { mutableStateOf(initialThemeMode) }
-    var weekStartDay by remember(initialWeekStartDay) { mutableStateOf(initialWeekStartDay) }
-    var percentDecimals by remember(initialPercentDecimals) {
-        mutableIntStateOf(
-            initialPercentDecimals.coerceIn(
-                TimePreferences.MIN_PERCENT_DECIMALS,
-                TimePreferences.MAX_PERCENT_DECIMALS
-            )
-        )
-    }
-    var persistentNotification by remember(initialPersistentNotificationEnabled) {
-        mutableStateOf(initialPersistentNotificationEnabled)
-    }
     var hasNotifPermission by remember {
         mutableStateOf(ProgressNotificationManager.hasNotificationPermission(context))
     }
     var showPermissionHint by remember { mutableStateOf(false) }
 
-    var birthYear by remember(initialConfig) { mutableIntStateOf(initialConfig.birthDate.year) }
-    var birthMonth by remember(initialConfig) { mutableIntStateOf(initialConfig.birthDate.month) }
-    var birthDay by remember(initialConfig) { mutableIntStateOf(initialConfig.birthDate.day) }
-    var expectancy by remember(initialConfig) { mutableIntStateOf(initialConfig.clampedExpectancy) }
+    // Local slider preview state so dragging stays silky smooth; commits on release.
+    var sliderExpectancy by remember(preferences.lifeConfig.clampedExpectancy) {
+        mutableIntStateOf(preferences.lifeConfig.clampedExpectancy)
+    }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
@@ -128,21 +123,55 @@ fun LifeSettingsDialog(
         val enabledNow = granted && ProgressNotificationManager.hasNotificationPermission(context)
         hasNotifPermission = enabledNow
         if (enabledNow) {
-            persistentNotification = true
+            onSetPersistentNotificationEnabled(true)
             showPermissionHint = false
         } else {
-            persistentNotification = false
+            onSetPersistentNotificationEnabled(false)
             showPermissionHint = true
         }
     }
 
-    val maxDayInMonth = TimeCalendarEngine.daysInMonth(birthYear, birthMonth)
-    if (birthDay > maxDayInMonth) {
-        birthDay = maxDayInMonth
-    }
-
+    val birth = preferences.lifeConfig.birthDate
+    val maxDayInMonth = TimeCalendarEngine.daysInMonth(birth.year, birth.month)
     val minBirthYear = 1920
     val maxBirthYear = currentYear.coerceAtLeast(2020)
+
+    fun updateBirth(year: Int = birth.year, month: Int = birth.month, day: Int = birth.day) {
+        val y = year.coerceIn(minBirthYear, maxBirthYear)
+        val m = month.coerceIn(1, 12)
+        val d = day.coerceIn(1, TimeCalendarEngine.daysInMonth(y, m))
+        onUpdateLifeConfig(
+            preferences.lifeConfig.copy(
+                birthDate = SimpleDate(y, m, d)
+            )
+        )
+    }
+
+    val custom = preferences.customDuration
+    val (customPreviewStart, customPreviewEnd) = remember(custom, nowMillis / 60_000L) {
+        TimeCalendarEngine.computeCustomRange(custom, nowMillis)
+    }
+    val customRangePreview = remember(customPreviewStart, customPreviewEnd) {
+        TimeCalendarEngine.formatDateTimeRange(customPreviewStart, customPreviewEnd)
+    }
+
+    fun updateCustom(
+        years: Int = custom.clampedYears,
+        months: Int = custom.clampedMonths,
+        days: Int = custom.clampedDays,
+        hours: Int = custom.clampedHours,
+        minutes: Int = custom.clampedMinutes
+    ) {
+        val next = custom.copy(
+            years = years.coerceIn(0, CustomDurationConfig.MAX_YEARS),
+            months = months.coerceIn(0, CustomDurationConfig.MAX_MONTHS),
+            days = days.coerceIn(0, CustomDurationConfig.MAX_DAYS),
+            hours = hours.coerceIn(0, CustomDurationConfig.MAX_HOURS),
+            minutes = minutes.coerceIn(0, CustomDurationConfig.MAX_MINUTES)
+        )
+        if (!next.hasPositiveDuration) return
+        onUpdateCustomDuration(next)
+    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -164,104 +193,74 @@ fun LifeSettingsDialog(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "設定將儲存於本機。",
+                    text = stringResource(R.string.settings_auto_save_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = palette.inkMuted
                 )
 
                 // Theme mode (System / Light / Dark)
                 Spacer(modifier = Modifier.height(18.dp))
-                Text(
-                    text = "外觀主題",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.inkSecondary
-                )
+                SectionLabel("外觀主題")
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ThemeMode.entries.forEach { mode ->
-                        val selected = mode == themeMode
-                        val shape = RoundedCornerShape(10.dp)
-                        Box(
+                        OptionChip(
+                            label = mode.label,
+                            selected = mode == preferences.themeMode,
+                            onClick = { onSetThemeMode(mode) },
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .clip(shape)
-                                .background(if (selected) palette.sandSoft else palette.canvasBg)
-                                .border(
-                                    width = 0.85.dp,
-                                    color = if (selected) palette.sand else palette.hairline,
-                                    shape = shape
-                                )
-                                .clickable { themeMode = mode }
-                                .testTag("theme_mode_${mode.name.lowercase()}"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = mode.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) {
-                                    if (palette.isDark) palette.sand else palette.sandDeep
-                                } else {
-                                    palette.inkSecondary
-                                },
-                                maxLines = 1
-                            )
-                        }
+                                .testTag("theme_mode_${mode.name.lowercase()}")
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
-                HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
-                Spacer(modifier = Modifier.height(18.dp))
+                SettingsDivider()
 
                 // Week start day (Monday / Sunday)
-                Text(
-                    text = "每週起始日",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.inkSecondary
-                )
+                SectionLabel("每週起始日")
                 Spacer(modifier = Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     WeekStartDay.entries.forEach { day ->
-                        val selected = day == weekStartDay
-                        val shape = RoundedCornerShape(10.dp)
-                        Box(
+                        OptionChip(
+                            label = day.label,
+                            selected = day == preferences.weekStartDay,
+                            onClick = { onSetWeekStartDay(day) },
                             modifier = Modifier
                                 .weight(1f)
-                                .heightIn(min = 48.dp)
-                                .clip(shape)
-                                .background(if (selected) palette.sandSoft else palette.canvasBg)
-                                .border(
-                                    width = 0.85.dp,
-                                    color = if (selected) palette.sand else palette.hairline,
-                                    shape = shape
-                                )
-                                .clickable { weekStartDay = day }
-                                .testTag("week_start_${day.name.lowercase()}"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = day.label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) {
-                                    if (palette.isDark) palette.sand else palette.sandDeep
-                                } else {
-                                    palette.inkSecondary
-                                }
-                            )
-                        }
+                                .testTag("week_start_${day.name.lowercase()}")
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
-                HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
-                Spacer(modifier = Modifier.height(18.dp))
+                SettingsDivider()
+
+                // Percent display mode (Elapsed / Remaining)
+                SectionLabel(stringResource(R.string.percent_display_mode_title))
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    PercentDisplayMode.entries.forEach { mode ->
+                        OptionChip(
+                            label = mode.label,
+                            selected = mode == preferences.percentDisplayMode,
+                            onClick = { onSetPercentDisplayMode(mode) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("percent_mode_${mode.name.lowercase()}")
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // Percentage decimal places (0..6, truncated downward)
                 Row(
@@ -269,15 +268,15 @@ fun LifeSettingsDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = stringResource(R.string.percent_decimals_title),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.inkSecondary
-                    )
+                    SectionLabel(stringResource(R.string.percent_decimals_title))
                     Text(
                         text = stringResource(
                             R.string.percent_decimals_preview,
-                            TimeCalendarEngine.formatPercent(0.99999999, percentDecimals)
+                            TimeCalendarEngine.formatPercentForMode(
+                                progress = if (preferences.percentDisplayMode == PercentDisplayMode.REMAINING) 0.00000001 else 0.99999999,
+                                mode = preferences.percentDisplayMode,
+                                decimals = preferences.percentDecimals
+                            )
                         ),
                         style = NumericTextStyles.inspectorMeta,
                         color = if (palette.isDark) palette.sand else palette.sandDeep
@@ -286,86 +285,67 @@ fun LifeSettingsDialog(
                 Spacer(modifier = Modifier.height(10.dp))
                 DateStepperRow(
                     label = "小數位數",
-                    valueText = stringResource(R.string.percent_decimals_value, percentDecimals),
-                    canDec = percentDecimals > TimePreferences.MIN_PERCENT_DECIMALS,
-                    canInc = percentDecimals < TimePreferences.MAX_PERCENT_DECIMALS,
+                    valueText = stringResource(R.string.percent_decimals_value, preferences.percentDecimals),
+                    canDec = preferences.percentDecimals > TimePreferences.MIN_PERCENT_DECIMALS,
+                    canInc = preferences.percentDecimals < TimePreferences.MAX_PERCENT_DECIMALS,
                     onDec = {
-                        percentDecimals = (percentDecimals - 1).coerceAtLeast(
-                            TimePreferences.MIN_PERCENT_DECIMALS
+                        onSetPercentDecimals(
+                            (preferences.percentDecimals - 1).coerceAtLeast(
+                                TimePreferences.MIN_PERCENT_DECIMALS
+                            )
                         )
                     },
                     onInc = {
-                        percentDecimals = (percentDecimals + 1).coerceAtMost(
-                            TimePreferences.MAX_PERCENT_DECIMALS
+                        onSetPercentDecimals(
+                            (preferences.percentDecimals + 1).coerceAtMost(
+                                TimePreferences.MAX_PERCENT_DECIMALS
+                            )
                         )
                     },
                     testTagPrefix = "percent_decimals"
                 )
 
-                Spacer(modifier = Modifier.height(20.dp))
-                HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
                 Spacer(modifier = Modifier.height(16.dp))
+                HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Show / hide elapsed & remaining time toggle
+                SettingsSwitchRow(
+                    title = stringResource(R.string.show_elapsed_remaining_title),
+                    description = stringResource(R.string.show_elapsed_remaining_desc),
+                    checked = preferences.showElapsedRemaining,
+                    onCheckedChange = onSetShowElapsedRemaining,
+                    testTag = "show_elapsed_remaining_switch"
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // Persistent progress bar notification toggle
                 val toggleNotification: (Boolean) -> Unit = { checked ->
                     if (!checked) {
-                        persistentNotification = false
+                        onSetPersistentNotificationEnabled(false)
                         showPermissionHint = false
                     } else if (ProgressNotificationManager.hasNotificationPermission(context)) {
                         hasNotifPermission = true
-                        persistentNotification = true
+                        onSetPersistentNotificationEnabled(true)
                         showPermissionHint = false
                     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
-                        persistentNotification = false
+                        onSetPersistentNotificationEnabled(false)
                         showPermissionHint = true
                     }
                 }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { toggleNotification(!persistentNotification) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.notif_setting_title),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.inkPrimary
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(R.string.notif_setting_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.inkMuted
-                        )
-                    }
-                    Switch(
-                        checked = persistentNotification,
-                        onCheckedChange = toggleNotification,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = palette.canvasBg,
-                            checkedTrackColor = palette.sand,
-                            checkedBorderColor = palette.sand,
-                            uncheckedThumbColor = palette.inkSecondary,
-                            uncheckedTrackColor = palette.canvasBg,
-                            uncheckedBorderColor = palette.hairline
-                        ),
-                        modifier = Modifier.testTag("persistent_notification_switch")
-                    )
-                }
+                SettingsSwitchRow(
+                    title = stringResource(R.string.notif_setting_title),
+                    description = stringResource(R.string.notif_setting_desc),
+                    checked = preferences.persistentNotificationEnabled,
+                    onCheckedChange = toggleNotification,
+                    testTag = "persistent_notification_switch"
+                )
 
-                if (showPermissionHint || (persistentNotification && !hasNotifPermission)) {
+                if (showPermissionHint || (preferences.persistentNotificationEnabled && !hasNotifPermission)) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -403,57 +383,148 @@ fun LifeSettingsDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-                HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
-                Spacer(modifier = Modifier.height(18.dp))
+                SettingsDivider()
 
+                // Custom duration scope settings (Y / M / D / H / min)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.custom_scope_settings_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.inkPrimary
+                    )
+                    Text(
+                        text = custom.formatDurationLabel(),
+                        style = NumericTextStyles.inspectorMeta,
+                        color = if (palette.isDark) palette.sand else palette.sandDeep
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = customRangePreview,
+                    style = NumericTextStyles.inspectorMeta,
+                    color = palette.inkMuted
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DateStepperRow(
+                        label = "年",
+                        valueText = "${custom.clampedYears}",
+                        canDec = custom.clampedYears > 0 && custom.copy(years = custom.clampedYears - 1).hasPositiveDuration,
+                        canInc = custom.clampedYears < CustomDurationConfig.MAX_YEARS,
+                        onDec = { updateCustom(years = custom.clampedYears - 1) },
+                        onInc = { updateCustom(years = custom.clampedYears + 1) },
+                        testTagPrefix = "custom_years"
+                    )
+                    DateStepperRow(
+                        label = "月",
+                        valueText = "${custom.clampedMonths}",
+                        canDec = custom.clampedMonths > 0 && custom.copy(months = custom.clampedMonths - 1).hasPositiveDuration,
+                        canInc = custom.clampedMonths < CustomDurationConfig.MAX_MONTHS,
+                        onDec = { updateCustom(months = custom.clampedMonths - 1) },
+                        onInc = { updateCustom(months = custom.clampedMonths + 1) },
+                        testTagPrefix = "custom_months"
+                    )
+                    DateStepperRow(
+                        label = "日",
+                        valueText = "${custom.clampedDays}",
+                        canDec = custom.clampedDays > 0 && custom.copy(days = custom.clampedDays - 1).hasPositiveDuration,
+                        canInc = custom.clampedDays < CustomDurationConfig.MAX_DAYS,
+                        onDec = { updateCustom(days = custom.clampedDays - 1) },
+                        onInc = { updateCustom(days = custom.clampedDays + 1) },
+                        testTagPrefix = "custom_days"
+                    )
+                    DateStepperRow(
+                        label = "時",
+                        valueText = "${custom.clampedHours}",
+                        canDec = custom.clampedHours > 0 && custom.copy(hours = custom.clampedHours - 1).hasPositiveDuration,
+                        canInc = custom.clampedHours < CustomDurationConfig.MAX_HOURS,
+                        onDec = { updateCustom(hours = custom.clampedHours - 1) },
+                        onInc = { updateCustom(hours = custom.clampedHours + 1) },
+                        testTagPrefix = "custom_hours"
+                    )
+                    DateStepperRow(
+                        label = "分",
+                        valueText = "${custom.clampedMinutes}",
+                        canDec = custom.clampedMinutes > 0 && custom.copy(minutes = custom.clampedMinutes - 1).hasPositiveDuration,
+                        canInc = custom.clampedMinutes < CustomDurationConfig.MAX_MINUTES,
+                        onDec = { updateCustom(minutes = custom.clampedMinutes - 1) },
+                        onInc = { updateCustom(minutes = custom.clampedMinutes + 1) },
+                        testTagPrefix = "custom_minutes"
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = onResetCustomStartToNow,
+                        modifier = Modifier.testTag("custom_restart_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = if (palette.isDark) palette.sand else palette.sandDeep
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.custom_scope_restart),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (palette.isDark) palette.sand else palette.sandDeep
+                        )
+                    }
+                }
+
+                SettingsDivider()
+
+                // Life settings
                 Text(
                     text = "人生時間設定",
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.inkPrimary
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "出生日期",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.inkSecondary
-                )
+                SectionLabel("出生日期")
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // Compact steppers for Year / Month / Day
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     DateStepperRow(
                         label = "年",
-                        valueText = "$birthYear",
-                        canDec = birthYear > minBirthYear,
-                        canInc = birthYear < maxBirthYear,
-                        onDec = { birthYear = (birthYear - 1).coerceAtLeast(minBirthYear) },
-                        onInc = { birthYear = (birthYear + 1).coerceAtMost(maxBirthYear) },
+                        valueText = "${birth.year}",
+                        canDec = birth.year > minBirthYear,
+                        canInc = birth.year < maxBirthYear,
+                        onDec = { updateBirth(year = birth.year - 1) },
+                        onInc = { updateBirth(year = birth.year + 1) },
                         testTagPrefix = "birth_year"
                     )
                     DateStepperRow(
                         label = "月",
-                        valueText = "%02d".format(birthMonth),
-                        canDec = birthMonth > 1,
-                        canInc = birthMonth < 12,
-                        onDec = { birthMonth = (birthMonth - 1).coerceAtLeast(1) },
-                        onInc = { birthMonth = (birthMonth + 1).coerceAtMost(12) },
+                        valueText = "%02d".format(birth.month),
+                        canDec = birth.month > 1,
+                        canInc = birth.month < 12,
+                        onDec = { updateBirth(month = birth.month - 1) },
+                        onInc = { updateBirth(month = birth.month + 1) },
                         testTagPrefix = "birth_month"
                     )
                     DateStepperRow(
                         label = "日",
-                        valueText = "%02d".format(birthDay),
-                        canDec = birthDay > 1,
-                        canInc = birthDay < maxDayInMonth,
-                        onDec = { birthDay = (birthDay - 1).coerceAtLeast(1) },
-                        onInc = { birthDay = (birthDay + 1).coerceAtMost(maxDayInMonth) },
+                        valueText = "%02d".format(birth.day),
+                        canDec = birth.day > 1,
+                        canInc = birth.day < maxDayInMonth,
+                        onDec = { updateBirth(day = birth.day - 1) },
+                        onInc = { updateBirth(day = birth.day + 1) },
                         testTagPrefix = "birth_day"
                     )
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))
-                HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
-                Spacer(modifier = Modifier.height(18.dp))
 
                 // Life expectancy slider + fine +/- steppers (40 - 122 years)
                 Row(
@@ -461,13 +532,9 @@ fun LifeSettingsDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    SectionLabel("預期壽命")
                     Text(
-                        text = "預期壽命",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.inkSecondary
-                    )
-                    Text(
-                        text = "$expectancy 歲",
+                        text = "$sliderExpectancy 歲",
                         style = NumericTextStyles.metricValue,
                         color = if (palette.isDark) palette.sand else palette.sandDeep
                     )
@@ -479,8 +546,12 @@ fun LifeSettingsDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
-                        onClick = { expectancy = (expectancy - 1).coerceAtLeast(LifeConfig.MIN_EXPECTANCY) },
-                        enabled = expectancy > LifeConfig.MIN_EXPECTANCY,
+                        onClick = {
+                            val next = (sliderExpectancy - 1).coerceAtLeast(LifeConfig.MIN_EXPECTANCY)
+                            sliderExpectancy = next
+                            onUpdateLifeConfig(preferences.lifeConfig.copy(expectancyYears = next))
+                        },
+                        enabled = sliderExpectancy > LifeConfig.MIN_EXPECTANCY,
                         modifier = Modifier.testTag("expectancy_dec")
                     ) {
                         Icon(
@@ -490,8 +561,18 @@ fun LifeSettingsDialog(
                         )
                     }
                     Slider(
-                        value = expectancy.toFloat(),
-                        onValueChange = { expectancy = it.roundToInt().coerceIn(LifeConfig.MIN_EXPECTANCY, LifeConfig.MAX_EXPECTANCY) },
+                        value = sliderExpectancy.toFloat(),
+                        onValueChange = {
+                            sliderExpectancy = it.roundToInt().coerceIn(
+                                LifeConfig.MIN_EXPECTANCY,
+                                LifeConfig.MAX_EXPECTANCY
+                            )
+                        },
+                        onValueChangeFinished = {
+                            onUpdateLifeConfig(
+                                preferences.lifeConfig.copy(expectancyYears = sliderExpectancy)
+                            )
+                        },
                         valueRange = LifeConfig.MIN_EXPECTANCY.toFloat()..LifeConfig.MAX_EXPECTANCY.toFloat(),
                         modifier = Modifier
                             .weight(1f)
@@ -503,8 +584,12 @@ fun LifeSettingsDialog(
                         )
                     )
                     IconButton(
-                        onClick = { expectancy = (expectancy + 1).coerceAtMost(LifeConfig.MAX_EXPECTANCY) },
-                        enabled = expectancy < LifeConfig.MAX_EXPECTANCY,
+                        onClick = {
+                            val next = (sliderExpectancy + 1).coerceAtMost(LifeConfig.MAX_EXPECTANCY)
+                            sliderExpectancy = next
+                            onUpdateLifeConfig(preferences.lifeConfig.copy(expectancyYears = next))
+                        },
+                        enabled = sliderExpectancy < LifeConfig.MAX_EXPECTANCY,
                         modifier = Modifier.testTag("expectancy_inc")
                     ) {
                         Icon(
@@ -536,42 +621,127 @@ fun LifeSettingsDialog(
                 Spacer(modifier = Modifier.height(22.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.testTag("life_cancel_button")
-                    ) {
-                        Text("取消", color = palette.inkSecondary)
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
                     Button(
-                        onClick = {
-                            val clampedDay = birthDay.coerceIn(1, TimeCalendarEngine.daysInMonth(birthYear, birthMonth))
-                            onSave(
-                                LifeConfig(
-                                    birthDate = SimpleDate(birthYear, birthMonth, clampedDay),
-                                    expectancyYears = expectancy
-                                ),
-                                weekStartDay,
-                                persistentNotification,
-                                themeMode,
-                                percentDecimals
-                            )
-                        },
+                        onClick = onDismiss,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = palette.inkPrimary,
                             contentColor = palette.canvasBg
                         ),
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("life_save_button")
+                        modifier = Modifier.testTag("settings_done_button")
                     ) {
-                        Text("儲存設定")
+                        Text(stringResource(R.string.settings_done))
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    val palette = LocalSuiShiPalette.current
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = palette.inkSecondary
+    )
+}
+
+@Composable
+private fun SettingsDivider() {
+    val palette = LocalSuiShiPalette.current
+    Spacer(modifier = Modifier.height(20.dp))
+    HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
+    Spacer(modifier = Modifier.height(18.dp))
+}
+
+@Composable
+private fun OptionChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalSuiShiPalette.current
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .background(if (selected) palette.sandSoft else palette.canvasBg)
+            .border(
+                width = 0.85.dp,
+                color = if (selected) palette.sand else palette.hairline,
+                shape = shape
+            )
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (selected) {
+                if (palette.isDark) palette.sand else palette.sandDeep
+            } else {
+                palette.inkSecondary
+            },
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    val palette = LocalSuiShiPalette.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.inkPrimary
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.inkMuted
+            )
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = palette.canvasBg,
+                checkedTrackColor = palette.sand,
+                checkedBorderColor = palette.sand,
+                uncheckedThumbColor = palette.inkSecondary,
+                uncheckedTrackColor = palette.canvasBg,
+                uncheckedBorderColor = palette.hairline
+            ),
+            modifier = Modifier.testTag(testTag)
+        )
     }
 }
 

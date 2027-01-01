@@ -66,7 +66,15 @@ class MainActivity : ComponentActivity() {
                     onToggleControls = viewModel::toggleControlsExpanded,
                     onOpenLifeSettings = viewModel::openLifeDialog,
                     onCloseLifeSettings = viewModel::closeLifeDialog,
-                    onSaveSettings = viewModel::saveSettings
+                    onSetThemeMode = viewModel::setThemeMode,
+                    onSetWeekStartDay = viewModel::setWeekStartDay,
+                    onSetPercentDecimals = viewModel::setPercentDecimals,
+                    onSetPercentDisplayMode = viewModel::setPercentDisplayMode,
+                    onSetShowElapsedRemaining = viewModel::setShowElapsedRemaining,
+                    onSetPersistentNotificationEnabled = viewModel::setPersistentNotificationEnabled,
+                    onUpdateCustomDuration = viewModel::updateCustomDuration,
+                    onResetCustomStartToNow = viewModel::resetCustomStartToNow,
+                    onUpdateLifeConfig = viewModel::updateLifeConfig
                 )
             }
         }

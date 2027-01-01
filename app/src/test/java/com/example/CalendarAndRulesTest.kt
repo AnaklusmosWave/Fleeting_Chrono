@@ -1,8 +1,10 @@
 package com.example
 
 import com.example.engine.TimeCalendarEngine
+import com.example.model.CustomDurationConfig
 import com.example.model.DisplayDensity
 import com.example.model.LifeConfig
+import com.example.model.PercentDisplayMode
 import com.example.model.SegmentStatus
 import com.example.model.SimpleDate
 import com.example.model.TimeScope
@@ -370,5 +372,53 @@ class CalendarAndRulesTest {
         assertEquals("99.99%", TimeCalendarEngine.formatPercent(0.9999999999999999, 2))
         assertEquals("100.00%", TimeCalendarEngine.formatPercent(1.0, 2))
         assertEquals("0.00%", TimeCalendarEngine.formatPercent(Double.NaN, 2))
+        assertEquals("99.99%", TimeCalendarEngine.formatPercentForMode(0.00001, PercentDisplayMode.REMAINING, 2))
+        assertEquals("0.00%", TimeCalendarEngine.formatPercentForMode(1.0, PercentDisplayMode.REMAINING, 2))
+        assertEquals("100.00%", TimeCalendarEngine.formatPercentForMode(0.0, PercentDisplayMode.REMAINING, 2))
+    }
+
+    @Test
+    fun quarterHourAndCustomScopesWorkProperly() {
+        assertEquals(TimeScope.CUSTOM, TimeScope.entries.first())
+        assertEquals(TimeScope.QUARTER_HOUR, TimeScope.entries[1])
+
+        // QUARTER_HOUR at 14:37 -> 14:30..14:45 (15 minutes)
+        val qSnap = TimeCalendarEngine.buildSnapshot(
+            nowMillis = utcMillis(2026, 12, 31, 14, 37),
+            scope = TimeScope.QUARTER_HOUR,
+            density = DisplayDensity.MINUTE,
+            lifeConfig = LifeConfig(),
+            timeZone = utc
+        )
+        assertEquals(15, qSnap.totalUnitCount)
+        assertEquals(7, qSnap.currentSegmentIndex)
+        assertEquals("14:37", qSnap.segments[7].label)
+        assertEquals("30", qSnap.segments.first().shortLabel)
+        assertEquals("44", qSnap.segments.last().shortLabel)
+        assertTrue(qSnap.scopeRangeText.endsWith("14:30 – 14:45"))
+
+        // CUSTOM 7-day duration starting at 2026-12-31 12:00
+        val startMs = utcMillis(2026, 12, 31, 12, 0)
+        val nowMs = utcMillis(2027, 1, 2, 12, 0)
+        val custom = CustomDurationConfig(
+            years = 0,
+            months = 0,
+            days = 7,
+            hours = 0,
+            minutes = 0,
+            startMillis = startMs
+        )
+        assertEquals("7天", custom.formatDurationLabel())
+        val cSnap = TimeCalendarEngine.buildSnapshot(
+            nowMillis = nowMs,
+            scope = TimeScope.CUSTOM,
+            density = DisplayDensity.DAY,
+            lifeConfig = LifeConfig(),
+            timeZone = utc,
+            customDuration = custom
+        )
+        assertEquals(7, cSnap.totalUnitCount)
+        assertEquals(2, cSnap.currentSegmentIndex)
+        assertEquals(2.0 / 7.0, cSnap.overallProgress, 0.0001)
     }
 }

@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.example.engine.TimeCalendarEngine
 import com.example.model.DisplayDensity
+import com.example.model.PercentDisplayMode
 import com.example.model.TimeSnapshot
 import com.example.ui.theme.LocalSuiShiPalette
 import com.example.ui.theme.NumericTextStyles
@@ -51,7 +52,9 @@ fun RingVisualization(
     onSelectSegment: (Int?) -> Unit,
     modifier: Modifier = Modifier,
     showScaleLabels: Boolean = true,
-    percentDecimals: Int = 2
+    percentDecimals: Int = 2,
+    percentDisplayMode: PercentDisplayMode = PercentDisplayMode.ELAPSED,
+    showElapsedRemaining: Boolean = true
 ) {
     val palette = LocalSuiShiPalette.current
     val currentInspected by rememberUpdatedState(inspectedSegmentIndex)
@@ -100,17 +103,19 @@ fun RingVisualization(
                 ?: segments.lastIndex
         }
 
-        val percentText = TimeCalendarEngine.formatPercent(
+        val percentText = TimeCalendarEngine.formatPercentForMode(
             snapshot.overallProgress,
+            percentDisplayMode,
             decimals = percentDecimals
         )
         val remainingText = TimeCalendarEngine.formatCompactRemaining(snapshot.remainingMillis, snapshot.scope)
+        val progressA11yLabel = if (percentDisplayMode == PercentDisplayMode.REMAINING) "剩餘" else "進度"
 
         Canvas(
             modifier = Modifier
                 .size(ringBoxSize)
                 .semantics {
-                    contentDescription = "${snapshot.scopeTitle} 進度 $percentText"
+                    contentDescription = "${snapshot.scopeTitle} $progressA11yLabel $percentText"
                 }
                 .pointerInput(snapshot.scope, snapshot.density, snapshot.segments.size) {
                     detectTapGestures { offset ->
@@ -440,13 +445,15 @@ fun RingVisualization(
                 maxLines = 1,
                 softWrap = false
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = remainingText,
-                style = NumericTextStyles.inspectorMeta,
-                color = palette.inkMuted,
-                textAlign = TextAlign.Center
-            )
+            if (showElapsedRemaining) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = remainingText,
+                    style = NumericTextStyles.inspectorMeta,
+                    color = palette.inkMuted,
+                    textAlign = TextAlign.Center
+                )
+            }
         }
     }
 }

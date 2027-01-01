@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -135,11 +136,17 @@ object ProgressNotificationManager {
             scope = prefs.scope,
             density = DisplayDensity.CONTINUOUS,
             lifeConfig = prefs.lifeConfig,
-            weekStartDay = prefs.weekStartDay
+            weekStartDay = prefs.weekStartDay,
+            customDuration = prefs.customDuration
         )
-        val progressInt = (snapshot.overallProgress * PROGRESS_MAX).toInt().coerceIn(0, PROGRESS_MAX)
-        val percentText = TimeCalendarEngine.formatPercent(
+        val displayedProgress = TimeCalendarEngine.effectivePercentProgress(
             snapshot.overallProgress,
+            prefs.percentDisplayMode
+        )
+        val progressInt = (displayedProgress * PROGRESS_MAX).toInt().coerceIn(0, PROGRESS_MAX)
+        val percentText = TimeCalendarEngine.formatPercentForMode(
+            snapshot.overallProgress,
+            prefs.percentDisplayMode,
             decimals = prefs.percentDecimals
         )
         val titleText = when {
@@ -158,6 +165,9 @@ object ProgressNotificationManager {
             setTextViewText(R.id.notif_position, snapshot.currentPositionLabel)
             setProgressBar(R.id.notif_progress_bar, PROGRESS_MAX, progressInt, false)
             setTextViewText(R.id.notif_percent, percentText)
+            val detailVis = if (prefs.showElapsedRemaining) View.VISIBLE else View.GONE
+            setViewVisibility(R.id.notif_elapsed, detailVis)
+            setViewVisibility(R.id.notif_remaining, detailVis)
             setTextViewText(R.id.notif_elapsed, "經過 ${snapshot.elapsedFormatted}")
             setTextViewText(R.id.notif_remaining, "剩餘 ${snapshot.remainingFormatted}")
         }

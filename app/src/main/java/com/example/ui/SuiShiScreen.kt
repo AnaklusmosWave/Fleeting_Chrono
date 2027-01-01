@@ -36,9 +36,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.engine.TimeCalendarEngine
+import com.example.model.CustomDurationConfig
 import com.example.model.DisplayDensity
+import com.example.model.LifeConfig
+import com.example.model.PercentDisplayMode
+import com.example.model.ThemeMode
 import com.example.model.TimeScope
 import com.example.model.VisualizationMode
+import com.example.model.WeekStartDay
 import com.example.ui.components.ControlBottomSheet
 import com.example.ui.components.ControlDock
 import com.example.ui.components.ControlSheetTrigger
@@ -61,7 +66,15 @@ fun SuiShiScreen(
     onToggleControls: () -> Unit,
     onOpenLifeSettings: () -> Unit,
     onCloseLifeSettings: () -> Unit,
-    onSaveSettings: (com.example.model.LifeConfig, com.example.model.WeekStartDay, Boolean, com.example.model.ThemeMode, Int) -> Unit
+    onSetThemeMode: (ThemeMode) -> Unit,
+    onSetWeekStartDay: (WeekStartDay) -> Unit,
+    onSetPercentDecimals: (Int) -> Unit,
+    onSetPercentDisplayMode: (PercentDisplayMode) -> Unit,
+    onSetShowElapsedRemaining: (Boolean) -> Unit,
+    onSetPersistentNotificationEnabled: (Boolean) -> Unit,
+    onUpdateCustomDuration: (CustomDurationConfig) -> Unit,
+    onResetCustomStartToNow: () -> Unit,
+    onUpdateLifeConfig: (LifeConfig) -> Unit
 ) {
     val palette = LocalSuiShiPalette.current
     val prefs = uiState.preferences
@@ -95,7 +108,8 @@ fun SuiShiScreen(
                         Spacer(modifier = Modifier.height(10.dp))
                         GridHeadlineSummary(
                             snapshot = snapshot,
-                            percentDecimals = prefs.percentDecimals
+                            percentDecimals = prefs.percentDecimals,
+                            percentDisplayMode = prefs.percentDisplayMode
                         )
                     }
                     Box(
@@ -109,6 +123,8 @@ fun SuiShiScreen(
                             snapshot = snapshot,
                             showScaleLabels = prefs.showScaleLabels,
                             percentDecimals = prefs.percentDecimals,
+                            percentDisplayMode = prefs.percentDisplayMode,
+                            showElapsedRemaining = prefs.showElapsedRemaining,
                             inspectedSegmentIndex = uiState.inspectedSegmentIndex,
                             onSelectSegment = onSelectSegment
                         )
@@ -130,11 +146,16 @@ fun SuiShiScreen(
                             .padding(horizontal = 24.dp, vertical = 28.dp),
                         verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
-                        CoreMetricsRow(
-                            snapshot = snapshot,
-                            includePercent = prefs.mode != VisualizationMode.RING,
-                            percentDecimals = prefs.percentDecimals
-                        )
+                        val showExpandedMetrics = prefs.showElapsedRemaining || prefs.mode != VisualizationMode.RING
+                        if (showExpandedMetrics) {
+                            CoreMetricsRow(
+                                snapshot = snapshot,
+                                includePercent = prefs.mode != VisualizationMode.RING,
+                                includeElapsedRemaining = prefs.showElapsedRemaining,
+                                percentDecimals = prefs.percentDecimals,
+                                percentDisplayMode = prefs.percentDisplayMode
+                            )
+                        }
                         InspectorBar(
                             snapshot = snapshot,
                             inspectedSegmentIndex = uiState.inspectedSegmentIndex,
@@ -183,7 +204,8 @@ fun SuiShiScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             GridHeadlineSummary(
                                 snapshot = snapshot,
-                                percentDecimals = prefs.percentDecimals
+                                percentDecimals = prefs.percentDecimals,
+                                percentDisplayMode = prefs.percentDisplayMode
                             )
                         }
                     }
@@ -206,6 +228,8 @@ fun SuiShiScreen(
                             snapshot = snapshot,
                             showScaleLabels = prefs.showScaleLabels,
                             percentDecimals = prefs.percentDecimals,
+                            percentDisplayMode = prefs.percentDisplayMode,
+                            showElapsedRemaining = prefs.showElapsedRemaining,
                             inspectedSegmentIndex = uiState.inspectedSegmentIndex,
                             onSelectSegment = onSelectSegment
                         )
@@ -235,16 +259,20 @@ fun SuiShiScreen(
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
                     ) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
-                        Spacer(modifier = Modifier.height(12.dp))
+                        if (prefs.showElapsedRemaining) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            HorizontalDivider(thickness = 0.75.dp, color = palette.hairline)
+                            Spacer(modifier = Modifier.height(12.dp))
 
-                        // Core Metrics Strip (tabular numerals ticking every second)
-                        CoreMetricsRow(
-                            snapshot = snapshot,
-                            includePercent = false,
-                            percentDecimals = prefs.percentDecimals
-                        )
+                            // Core Metrics Strip (tabular numerals ticking every second)
+                            CoreMetricsRow(
+                                snapshot = snapshot,
+                                includePercent = false,
+                                includeElapsedRemaining = true,
+                                percentDecimals = prefs.percentDecimals,
+                                percentDisplayMode = prefs.percentDisplayMode
+                            )
+                        }
 
                         Spacer(
                             modifier = Modifier
@@ -277,14 +305,19 @@ fun SuiShiScreen(
 
     if (uiState.showLifeDialog) {
         LifeSettingsDialog(
-            initialConfig = prefs.lifeConfig,
-            initialWeekStartDay = prefs.weekStartDay,
-            initialPersistentNotificationEnabled = prefs.persistentNotificationEnabled,
-            initialThemeMode = prefs.themeMode,
-            initialPercentDecimals = prefs.percentDecimals,
+            preferences = prefs,
             currentYear = snapshot.nowYear,
+            nowMillis = snapshot.nowMillis,
             onDismiss = onCloseLifeSettings,
-            onSave = onSaveSettings
+            onSetThemeMode = onSetThemeMode,
+            onSetWeekStartDay = onSetWeekStartDay,
+            onSetPercentDecimals = onSetPercentDecimals,
+            onSetPercentDisplayMode = onSetPercentDisplayMode,
+            onSetShowElapsedRemaining = onSetShowElapsedRemaining,
+            onSetPersistentNotificationEnabled = onSetPersistentNotificationEnabled,
+            onUpdateCustomDuration = onUpdateCustomDuration,
+            onResetCustomStartToNow = onResetCustomStartToNow,
+            onUpdateLifeConfig = onUpdateLifeConfig
         )
     }
 }
@@ -349,7 +382,8 @@ private fun TopQuietHeader(
 @Composable
 private fun GridHeadlineSummary(
     snapshot: com.example.model.TimeSnapshot,
-    percentDecimals: Int
+    percentDecimals: Int,
+    percentDisplayMode: PercentDisplayMode
 ) {
     val palette = LocalSuiShiPalette.current
     val baseStyle = NumericTextStyles.heroPercentCompact
@@ -364,7 +398,11 @@ private fun GridHeadlineSummary(
         horizontalArrangement = Arrangement.Start
     ) {
         Text(
-            text = TimeCalendarEngine.formatPercent(snapshot.overallProgress, decimals = percentDecimals),
+            text = TimeCalendarEngine.formatPercentForMode(
+                snapshot.overallProgress,
+                percentDisplayMode,
+                decimals = percentDecimals
+            ),
             style = scaledStyle,
             color = palette.inkPrimary,
             maxLines = 1,
@@ -379,6 +417,8 @@ private fun VisualizationStage(
     snapshot: com.example.model.TimeSnapshot,
     showScaleLabels: Boolean,
     percentDecimals: Int,
+    percentDisplayMode: PercentDisplayMode,
+    showElapsedRemaining: Boolean,
     inspectedSegmentIndex: Int?,
     onSelectSegment: (Int?) -> Unit
 ) {
@@ -393,21 +433,25 @@ private fun VisualizationStage(
                 inspectedSegmentIndex = inspectedSegmentIndex,
                 onSelectSegment = onSelectSegment,
                 showScaleLabels = showScaleLabels,
-                percentDecimals = percentDecimals
+                percentDecimals = percentDecimals,
+                percentDisplayMode = percentDisplayMode,
+                showElapsedRemaining = showElapsedRemaining
             )
             VisualizationMode.HOURGLASS -> HourglassVisualization(
                 snapshot = snapshot,
                 inspectedSegmentIndex = inspectedSegmentIndex,
                 onSelectSegment = onSelectSegment,
                 showScaleLabels = showScaleLabels,
-                percentDecimals = percentDecimals
+                percentDecimals = percentDecimals,
+                percentDisplayMode = percentDisplayMode
             )
             VisualizationMode.GRID -> GridVisualization(
                 snapshot = snapshot,
                 inspectedSegmentIndex = inspectedSegmentIndex,
                 onSelectSegment = onSelectSegment,
                 showScaleLabels = showScaleLabels,
-                percentDecimals = percentDecimals
+                percentDecimals = percentDecimals,
+                percentDisplayMode = percentDisplayMode
             )
         }
     }
@@ -417,7 +461,9 @@ private fun VisualizationStage(
 private fun CoreMetricsRow(
     snapshot: com.example.model.TimeSnapshot,
     includePercent: Boolean,
-    percentDecimals: Int
+    includeElapsedRemaining: Boolean,
+    percentDecimals: Int,
+    percentDisplayMode: PercentDisplayMode
 ) {
     val palette = LocalSuiShiPalette.current
     Row(
@@ -426,9 +472,30 @@ private fun CoreMetricsRow(
     ) {
         if (includePercent) {
             MetricCell(
-                label = "已過進度",
-                value = TimeCalendarEngine.formatPercent(snapshot.overallProgress, decimals = percentDecimals),
+                label = if (percentDisplayMode == PercentDisplayMode.REMAINING) "剩餘進度" else "已過進度",
+                value = TimeCalendarEngine.formatPercentForMode(
+                    snapshot.overallProgress,
+                    percentDisplayMode,
+                    decimals = percentDecimals
+                ),
                 modifier = Modifier.weight(0.8f)
+            )
+            if (includeElapsedRemaining) {
+                Spacer(
+                    modifier = Modifier
+                        .width(0.75.dp)
+                        .height(28.dp)
+                        .background(palette.hairline)
+                )
+            }
+        }
+        if (includeElapsedRemaining) {
+            MetricCell(
+                label = "經過時間",
+                value = snapshot.elapsedFormatted,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = if (includePercent) 12.dp else 0.dp)
             )
             Spacer(
                 modifier = Modifier
@@ -436,27 +503,14 @@ private fun CoreMetricsRow(
                     .height(28.dp)
                     .background(palette.hairline)
             )
+            MetricCell(
+                label = "剩餘時間",
+                value = snapshot.remainingFormatted,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 14.dp)
+            )
         }
-        MetricCell(
-            label = "經過時間",
-            value = snapshot.elapsedFormatted,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = if (includePercent) 12.dp else 0.dp)
-        )
-        Spacer(
-            modifier = Modifier
-                .width(0.75.dp)
-                .height(28.dp)
-                .background(palette.hairline)
-        )
-        MetricCell(
-            label = "剩餘時間",
-            value = snapshot.remainingFormatted,
-            modifier = Modifier
-                .weight(1f)
-                .padding(start = 14.dp)
-        )
     }
 }
 

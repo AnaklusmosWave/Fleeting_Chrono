@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.engine.TimeCalendarEngine
 import com.example.model.DisplayDensity
+import com.example.model.PercentDisplayMode
 import com.example.model.SegmentStatus
 import com.example.model.TimeScope
 import com.example.model.TimeSegment
@@ -107,6 +108,15 @@ private fun computeGridPlan(snapshot: TimeSnapshot, showScaleLabels: Boolean): G
 
     // Non-grouped clean matrices
     val cols = when {
+        snapshot.scope == TimeScope.CUSTOM -> when {
+            count <= 5 -> count.coerceAtLeast(1)
+            count <= 15 -> 5
+            count <= 24 -> 6
+            count <= 31 -> 7
+            count <= 100 -> 10
+            else -> 12
+        }
+        snapshot.scope == TimeScope.QUARTER_HOUR && snapshot.density == DisplayDensity.MINUTE -> 5 // 5 × 3 = 15 minutes
         snapshot.scope == TimeScope.HOUR && snapshot.density == DisplayDensity.QUARTER_HOUR -> 2  // 2 × 2 = 4 刻
         snapshot.scope == TimeScope.HOUR && snapshot.density == DisplayDensity.MINUTE -> 10        // 6 × 10 = 60 minutes
         snapshot.scope == TimeScope.TODAY && snapshot.density == DisplayDensity.QUARTER_HOUR -> 8  // 12 × 8 = 96 刻 (2h/row)
@@ -129,12 +139,15 @@ private fun computeGridPlan(snapshot: TimeSnapshot, showScaleLabels: Boolean): G
     for (i in segs.indices) {
         cells.add(GridCellGeom(i, i / cols, i % cols))
     }
+    val isQuarterHourMinute = snapshot.scope == TimeScope.QUARTER_HOUR &&
+        snapshot.density == DisplayDensity.MINUTE
     val isHourMinute = snapshot.scope == TimeScope.HOUR &&
         snapshot.density == DisplayDensity.MINUTE
     val isYearWeek = snapshot.scope == TimeScope.YEAR &&
         snapshot.density == DisplayDensity.WEEK
     val isTodayQuarterHour = snapshot.scope == TimeScope.TODAY &&
         snapshot.density == DisplayDensity.QUARTER_HOUR
+    val isCustomCompact = snapshot.scope == TimeScope.CUSTOM && count <= 60
     val isLifeMonth = snapshot.scope == TimeScope.LIFE &&
         snapshot.density == DisplayDensity.MONTH
     val isLifeQuarter = snapshot.scope == TimeScope.LIFE &&
@@ -156,7 +169,7 @@ private fun computeGridPlan(snapshot: TimeSnapshot, showScaleLabels: Boolean): G
         hasRowLabels = showScaleLabels && rowLabels.isNotEmpty(),
         rowLabels = rowLabels,
         cells = cells,
-        showCellText = showScaleLabels && (count <= 31 || isHourMinute || isYearWeek || isTodayQuarterHour),
+        showCellText = showScaleLabels && (count <= 31 || isQuarterHourMinute || isHourMinute || isYearWeek || isTodayQuarterHour || isCustomCompact),
         isUltraDense = count >= 800
     )
 }
@@ -168,7 +181,8 @@ fun GridVisualization(
     onSelectSegment: (Int?) -> Unit,
     modifier: Modifier = Modifier,
     showScaleLabels: Boolean = true,
-    percentDecimals: Int = 2
+    percentDecimals: Int = 2,
+    percentDisplayMode: PercentDisplayMode = PercentDisplayMode.ELAPSED
 ) {
     val palette = LocalSuiShiPalette.current
     val currentInspected by rememberUpdatedState(inspectedSegmentIndex)
@@ -222,8 +236,10 @@ fun GridVisualization(
         map
     }
 
-    val expandToFullWidth = remember(snapshot.scope, snapshot.density) {
+    val expandToFullWidth = remember(snapshot.scope, snapshot.density, snapshot.totalUnitCount) {
         when (snapshot.scope) {
+            TimeScope.CUSTOM -> snapshot.totalUnitCount <= 120
+            TimeScope.QUARTER_HOUR -> snapshot.density == DisplayDensity.MINUTE
             TimeScope.HOUR -> snapshot.density == DisplayDensity.MINUTE
             TimeScope.TODAY -> snapshot.density == DisplayDensity.MINUTE || snapshot.density == DisplayDensity.HOUR
             TimeScope.WEEK -> snapshot.density == DisplayDensity.HOUR || snapshot.density == DisplayDensity.DAY
@@ -305,16 +321,18 @@ fun GridVisualization(
             return segIdx.takeIf { it >= 0 }
         }
 
-        val percentText = TimeCalendarEngine.formatPercent(
+        val percentText = TimeCalendarEngine.formatPercentForMode(
             snapshot.overallProgress,
+            percentDisplayMode,
             decimals = percentDecimals
         )
+        val progressA11yLabel = if (percentDisplayMode == PercentDisplayMode.REMAINING) "剩餘" else "進度"
 
         val canvasModifier = Modifier
             .fillMaxWidth()
             .height(totalCanvasH)
             .semantics {
-                contentDescription = "${snapshot.scopeTitle} 小方格矩陣 進度 $percentText"
+                contentDescription = "${snapshot.scopeTitle} 小方格矩陣 $progressA11yLabel $percentText"
             }
             .pointerInput(plan, lookup, gridLeftPx, pitchPx) {
                 detectTapGestures { offset ->

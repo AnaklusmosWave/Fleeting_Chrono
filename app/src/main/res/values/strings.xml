@@ -4,6 +4,8 @@
     <string name="mode_hourglass">沙漏</string>
     <string name="mode_grid">小方格</string>
 
+    <string name="scope_custom">自訂</string>
+    <string name="scope_quarter_hour">本刻</string>
     <string name="scope_hour">本時</string>
     <string name="scope_today">本日</string>
     <string name="scope_week">本週</string>
@@ -56,4 +58,12 @@
     <string name="percent_decimals_preview">預覽 %1$s</string>
     <string name="cd_percent_decimals_dec">減少小數位數</string>
     <string name="cd_percent_decimals_inc">增加小數位數</string>
+    <string name="settings_auto_save_hint">所有變更會自動儲存於本機。</string>
+    <string name="settings_done">完成</string>
+    <string name="percent_display_mode_title">百分比顯示方式</string>
+    <string name="show_elapsed_remaining_title">顯示經過與剩餘時間</string>
+    <string name="show_elapsed_remaining_desc">在主畫面與展開通知中顯示經過與剩餘時間</string>
+    <string name="custom_scope_settings_title">自訂時間範圍</string>
+    <string name="custom_scope_restart">從現在重新開始</string>
+    <string name="custom_scope_quick_action">調整自訂</string>
 </resources>

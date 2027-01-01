@@ -5,8 +5,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.PreferencesRepository
 import com.example.engine.TimeCalendarEngine
+import com.example.model.CustomDurationConfig
 import com.example.model.DisplayDensity
 import com.example.model.LifeConfig
+import com.example.model.PercentDisplayMode
 import com.example.model.ThemeMode
 import com.example.model.TimePreferences
 import com.example.model.TimeScope
@@ -60,7 +62,10 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
                         old.scope == new.scope &&
                         old.lifeConfig == new.lifeConfig &&
                         old.weekStartDay == new.weekStartDay &&
-                        old.percentDecimals == new.percentDecimals
+                        old.percentDecimals == new.percentDecimals &&
+                        old.percentDisplayMode == new.percentDisplayMode &&
+                        old.showElapsedRemaining == new.showElapsedRemaining &&
+                        old.customDuration == new.customDuration
                 }
                 .collect { prefs ->
                     ProgressNotificationManager.sync(getApplication(), prefs)
@@ -108,7 +113,8 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
         val resolvedDensity = ViewCombinationRules.resolveDensity(
             scope = prefs.scope,
             mode = prefs.mode,
-            requested = prefs.density
+            requested = prefs.density,
+            customDuration = prefs.customDuration
         )
         val effectivePrefs = if (resolvedDensity == prefs.density) prefs else prefs.copy(density = resolvedDensity)
         val snapshot = TimeCalendarEngine.buildSnapshot(
@@ -116,11 +122,13 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
             scope = effectivePrefs.scope,
             density = effectivePrefs.density,
             lifeConfig = effectivePrefs.lifeConfig,
-            weekStartDay = effectivePrefs.weekStartDay
+            weekStartDay = effectivePrefs.weekStartDay,
+            customDuration = effectivePrefs.customDuration
         )
         val validDensities = ViewCombinationRules.availableDensities(
             scope = effectivePrefs.scope,
-            mode = effectivePrefs.mode
+            mode = effectivePrefs.mode,
+            customDuration = effectivePrefs.customDuration
         )
         val counts = validDensities.associateWith { density ->
             when {
@@ -133,6 +141,7 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
                     month = snapshot.nowMonth,
                     lifeConfig = effectivePrefs.lifeConfig,
                     weekStartDay = effectivePrefs.weekStartDay,
+                    customDuration = effectivePrefs.customDuration,
                     nowMs = nowMs
                 )
             }
@@ -156,8 +165,21 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
         month: Int,
         lifeConfig: LifeConfig,
         weekStartDay: WeekStartDay,
+        customDuration: CustomDurationConfig,
         nowMs: Long
     ): Int = when (scope) {
+        TimeScope.CUSTOM -> TimeCalendarEngine.buildSnapshot(
+            nowMs,
+            scope,
+            density,
+            lifeConfig,
+            weekStartDay = weekStartDay,
+            customDuration = customDuration
+        ).totalUnitCount
+        TimeScope.QUARTER_HOUR -> when (density) {
+            DisplayDensity.MINUTE -> 15
+            else -> 1
+        }
         TimeScope.HOUR -> when (density) {
             DisplayDensity.MINUTE -> 60
             DisplayDensity.QUARTER_HOUR -> 4
@@ -206,7 +228,12 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectMode(mode: VisualizationMode) {
         val current = uiState.value.preferences
-        val newDensity = ViewCombinationRules.resolveDensity(current.scope, mode, current.density)
+        val newDensity = ViewCombinationRules.resolveDensity(
+            current.scope,
+            mode,
+            current.density,
+            current.customDuration
+        )
         inspectedIndexFlow.value = null
         viewModelScope.launch {
             repository.saveModeAndDensity(mode, newDensity)
@@ -215,16 +242,34 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun selectScope(scope: TimeScope) {
         val current = uiState.value.preferences
-        val newDensity = ViewCombinationRules.resolveDensity(scope, current.mode, current.density)
+        val updatedCustom = if (scope == TimeScope.CUSTOM && current.customDuration.startMillis <= 0L) {
+            current.customDuration.copy(startMillis = System.currentTimeMillis())
+        } else {
+            current.customDuration
+        }
+        val newDensity = ViewCombinationRules.resolveDensity(
+            scope,
+            current.mode,
+            current.density,
+            updatedCustom
+        )
         inspectedIndexFlow.value = null
         viewModelScope.launch {
+            if (updatedCustom != current.customDuration) {
+                repository.saveCustomDuration(updatedCustom)
+            }
             repository.saveScopeAndDensity(scope, newDensity)
         }
     }
 
     fun selectDensity(density: DisplayDensity) {
         val current = uiState.value.preferences
-        val resolved = ViewCombinationRules.resolveDensity(current.scope, current.mode, density)
+        val resolved = ViewCombinationRules.resolveDensity(
+            current.scope,
+            current.mode,
+            density,
+            current.customDuration
+        )
         inspectedIndexFlow.value = null
         viewModelScope.launch {
             repository.saveDensity(resolved)
@@ -255,30 +300,82 @@ class TimeViewModel(application: Application) : AndroidViewModel(application) {
         showLifeDialogFlow.value = false
     }
 
-    fun saveLifeConfig(lifeConfig: LifeConfig) {
-        showLifeDialogFlow.value = false
+    fun updateLifeConfig(lifeConfig: LifeConfig) {
         inspectedIndexFlow.value = null
         viewModelScope.launch {
             repository.saveLifeConfig(lifeConfig)
         }
     }
 
-    fun saveSettings(
-        lifeConfig: LifeConfig,
-        weekStartDay: WeekStartDay,
-        persistentNotificationEnabled: Boolean,
-        themeMode: ThemeMode,
-        percentDecimals: Int
-    ) {
-        showLifeDialogFlow.value = false
+    fun setThemeMode(themeMode: ThemeMode) {
+        viewModelScope.launch {
+            repository.saveThemeMode(themeMode)
+        }
+    }
+
+    fun setWeekStartDay(weekStartDay: WeekStartDay) {
         inspectedIndexFlow.value = null
         viewModelScope.launch {
-            repository.saveSettings(
-                lifeConfig,
-                weekStartDay,
-                persistentNotificationEnabled,
-                themeMode,
-                percentDecimals
+            repository.saveWeekStartDay(weekStartDay)
+        }
+    }
+
+    fun setPercentDecimals(decimals: Int) {
+        viewModelScope.launch {
+            repository.savePercentDecimals(decimals)
+        }
+    }
+
+    fun setPercentDisplayMode(mode: PercentDisplayMode) {
+        viewModelScope.launch {
+            repository.savePercentDisplayMode(mode)
+        }
+    }
+
+    fun setShowElapsedRemaining(show: Boolean) {
+        viewModelScope.launch {
+            repository.saveShowElapsedRemaining(show)
+        }
+    }
+
+    fun setPersistentNotificationEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.savePersistentNotificationEnabled(enabled)
+        }
+    }
+
+    fun updateCustomDuration(config: CustomDurationConfig) {
+        val normalized = if (config.startMillis <= 0L) {
+            config.copy(startMillis = System.currentTimeMillis())
+        } else {
+            config
+        }
+        val current = uiState.value.preferences
+        val resolvedDensity = if (current.scope == TimeScope.CUSTOM) {
+            ViewCombinationRules.resolveDensity(
+                TimeScope.CUSTOM,
+                current.mode,
+                current.density,
+                normalized
+            )
+        } else {
+            current.density
+        }
+        inspectedIndexFlow.value = null
+        viewModelScope.launch {
+            repository.saveCustomDuration(normalized)
+            if (resolvedDensity != current.density) {
+                repository.saveDensity(resolvedDensity)
+            }
+        }
+    }
+
+    fun resetCustomStartToNow() {
+        val current = uiState.value.preferences
+        inspectedIndexFlow.value = null
+        viewModelScope.launch {
+            repository.saveCustomDuration(
+                current.customDuration.copy(startMillis = System.currentTimeMillis())
             )
         }
     }

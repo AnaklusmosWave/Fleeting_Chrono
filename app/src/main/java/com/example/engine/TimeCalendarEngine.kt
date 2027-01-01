@@ -1,7 +1,9 @@
 package com.example.engine
 
+import com.example.model.CustomDurationConfig
 import com.example.model.DisplayDensity
 import com.example.model.LifeConfig
+import com.example.model.PercentDisplayMode
 import com.example.model.SegmentStatus
 import com.example.model.SimpleDate
 import com.example.model.TimeScope
@@ -153,13 +155,82 @@ object TimeCalendarEngine {
         return cal.timeInMillis
     }
 
+    fun startOfQuarterHourMillis(date: SimpleDate, hour: Int, quarterIndex: Int, timeZone: TimeZone): Long {
+        val cal = Calendar.getInstance(timeZone)
+        cal.clear()
+        cal.set(date.year, date.month - 1, date.day, hour, quarterIndex * 15, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
+    fun computeCustomRange(
+        customDuration: CustomDurationConfig,
+        nowMillis: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): Pair<Long, Long> {
+        val startMs = if (customDuration.startMillis > 0L) customDuration.startMillis else nowMillis
+        val cal = Calendar.getInstance(timeZone).apply { timeInMillis = startMs }
+        val totalMonths = customDuration.clampedYears * 12 + customDuration.clampedMonths
+        if (totalMonths > 0) cal.add(Calendar.MONTH, totalMonths)
+        if (customDuration.clampedDays > 0) cal.add(Calendar.DAY_OF_MONTH, customDuration.clampedDays)
+        if (customDuration.clampedHours > 0) cal.add(Calendar.HOUR_OF_DAY, customDuration.clampedHours)
+        if (customDuration.clampedMinutes > 0) cal.add(Calendar.MINUTE, customDuration.clampedMinutes)
+        val endMs = if (cal.timeInMillis > startMs) cal.timeInMillis else startMs + 60_000L
+        return startMs to endMs
+    }
+
+    fun formatDateTimeRange(
+        startMillis: Long,
+        endMillis: Long,
+        timeZone: TimeZone = TimeZone.getDefault()
+    ): String {
+        val sCal = Calendar.getInstance(timeZone).apply { timeInMillis = startMillis }
+        val eCal = Calendar.getInstance(timeZone).apply { timeInMillis = endMillis }
+        val sameYear = sCal.get(Calendar.YEAR) == eCal.get(Calendar.YEAR)
+        val sameDay = sameYear && sCal.get(Calendar.DAY_OF_YEAR) == eCal.get(Calendar.DAY_OF_YEAR)
+        val sStr = if (sameYear) {
+            "%02d/%02d %02d:%02d".format(
+                sCal.get(Calendar.MONTH) + 1,
+                sCal.get(Calendar.DAY_OF_MONTH),
+                sCal.get(Calendar.HOUR_OF_DAY),
+                sCal.get(Calendar.MINUTE)
+            )
+        } else {
+            "%04d/%02d/%02d %02d:%02d".format(
+                sCal.get(Calendar.YEAR),
+                sCal.get(Calendar.MONTH) + 1,
+                sCal.get(Calendar.DAY_OF_MONTH),
+                sCal.get(Calendar.HOUR_OF_DAY),
+                sCal.get(Calendar.MINUTE)
+            )
+        }
+        val eStr = when {
+            sameDay -> "%02d:%02d".format(eCal.get(Calendar.HOUR_OF_DAY), eCal.get(Calendar.MINUTE))
+            sameYear -> "%02d/%02d %02d:%02d".format(
+                eCal.get(Calendar.MONTH) + 1,
+                eCal.get(Calendar.DAY_OF_MONTH),
+                eCal.get(Calendar.HOUR_OF_DAY),
+                eCal.get(Calendar.MINUTE)
+            )
+            else -> "%04d/%02d/%02d %02d:%02d".format(
+                eCal.get(Calendar.YEAR),
+                eCal.get(Calendar.MONTH) + 1,
+                eCal.get(Calendar.DAY_OF_MONTH),
+                eCal.get(Calendar.HOUR_OF_DAY),
+                eCal.get(Calendar.MINUTE)
+            )
+        }
+        return "$sStr – $eStr"
+    }
+
     fun buildSnapshot(
         nowMillis: Long,
         scope: TimeScope,
         density: DisplayDensity,
         lifeConfig: LifeConfig,
         timeZone: TimeZone = TimeZone.getDefault(),
-        weekStartDay: WeekStartDay = WeekStartDay.MONDAY
+        weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
+        customDuration: CustomDurationConfig = CustomDurationConfig()
     ): TimeSnapshot {
         val cal = Calendar.getInstance(timeZone).apply { timeInMillis = nowMillis }
         val year = cal.get(Calendar.YEAR)
@@ -169,8 +240,41 @@ object TimeCalendarEngine {
         val minute = cal.get(Calendar.MINUTE)
         val second = cal.get(Calendar.SECOND)
         val today = SimpleDate(year, month, day)
+        val quarterHourIndex = minute / 15
+
+        val (customStartMs, customEndMs) = if (scope == TimeScope.CUSTOM) {
+            computeCustomRange(customDuration, nowMillis, timeZone)
+        } else {
+            0L to 0L
+        }
 
         val (scopeStartDate, scopeEndDateExclusive, scopeTitle, scopeRangeText) = when (scope) {
+            TimeScope.CUSTOM -> {
+                val durLabel = customDuration.formatDurationLabel()
+                Quadruple(
+                    today,
+                    today,
+                    "自訂 $durLabel",
+                    formatDateTimeRange(customStartMs, customEndMs, timeZone)
+                )
+            }
+            TimeScope.QUARTER_HOUR -> {
+                val hStr = twoDigit(hour)
+                val qStartMin = twoDigit(quarterHourIndex * 15)
+                val qEndStr = if (quarterHourIndex == 3) {
+                    val nextH = if (hour == 23) "24" else twoDigit(hour + 1)
+                    "$nextH:00"
+                } else {
+                    "$hStr:${twoDigit((quarterHourIndex + 1) * 15)}"
+                }
+                val end = addDays(today, 1)
+                Quadruple(
+                    today,
+                    end,
+                    "本刻",
+                    "${today.formatSlash()} $hStr:$qStartMin – $qEndStr"
+                )
+            }
             TimeScope.HOUR -> {
                 val hStr = twoDigit(hour)
                 val nextHStr = if (hour == 23) "24" else twoDigit(hour + 1)
@@ -219,16 +323,27 @@ object TimeCalendarEngine {
             }
         }
 
-        val scopeStartMillis = if (scope == TimeScope.HOUR) {
-            startOfHourMillis(today, hour, timeZone)
-        } else {
-            startOfDayMillis(scopeStartDate, timeZone)
+        val scopeStartMillis = when (scope) {
+            TimeScope.CUSTOM -> customStartMs
+            TimeScope.QUARTER_HOUR -> startOfQuarterHourMillis(today, hour, quarterHourIndex, timeZone)
+            TimeScope.HOUR -> startOfHourMillis(today, hour, timeZone)
+            else -> startOfDayMillis(scopeStartDate, timeZone)
         }
-        val scopeEndMillis = if (scope == TimeScope.HOUR) {
-            if (hour == 23) startOfDayMillis(addDays(today, 1), timeZone)
-            else startOfHourMillis(today, hour + 1, timeZone)
-        } else {
-            startOfDayMillis(scopeEndDateExclusive, timeZone)
+        val scopeEndMillis = when (scope) {
+            TimeScope.CUSTOM -> customEndMs
+            TimeScope.QUARTER_HOUR -> {
+                if (quarterHourIndex == 3) {
+                    if (hour == 23) startOfDayMillis(addDays(today, 1), timeZone)
+                    else startOfHourMillis(today, hour + 1, timeZone)
+                } else {
+                    startOfQuarterHourMillis(today, hour, quarterHourIndex + 1, timeZone)
+                }
+            }
+            TimeScope.HOUR -> {
+                if (hour == 23) startOfDayMillis(addDays(today, 1), timeZone)
+                else startOfHourMillis(today, hour + 1, timeZone)
+            }
+            else -> startOfDayMillis(scopeEndDateExclusive, timeZone)
         }
         val totalMillis = max(1L, scopeEndMillis - scopeStartMillis)
         val elapsedMillis = (nowMillis - scopeStartMillis).coerceIn(0L, totalMillis)
@@ -239,6 +354,7 @@ object TimeCalendarEngine {
             nowMillis = nowMillis,
             today = today,
             nowHour = hour,
+            nowQuarterHourIndex = quarterHourIndex,
             scope = scope,
             density = density,
             scopeStartDate = scopeStartDate,
@@ -267,6 +383,7 @@ object TimeCalendarEngine {
             hour = hour,
             minute = minute,
             lifeConfig = lifeConfig,
+            customDuration = customDuration,
             currentSegment = segmentBuild.segments.getOrNull(currentIdx),
             totalUnits = segmentBuild.segments.size
         )
@@ -312,6 +429,7 @@ object TimeCalendarEngine {
         nowMillis: Long,
         today: SimpleDate,
         nowHour: Int,
+        nowQuarterHourIndex: Int,
         scope: TimeScope,
         density: DisplayDensity,
         scopeStartDate: SimpleDate,
@@ -370,6 +488,77 @@ object TimeCalendarEngine {
         }
 
         return when (scope) {
+            TimeScope.CUSTOM -> {
+                val (calField, unitName, prefix) = when (density) {
+                    DisplayDensity.YEAR -> Triple(Calendar.YEAR, "年", "Y")
+                    DisplayDensity.MONTH -> Triple(Calendar.MONTH, "月", "M")
+                    DisplayDensity.WEEK -> Triple(Calendar.WEEK_OF_YEAR, "週", "W")
+                    DisplayDensity.DAY -> Triple(Calendar.DAY_OF_MONTH, "天", "D")
+                    DisplayDensity.HOUR -> Triple(Calendar.HOUR_OF_DAY, "時", "H")
+                    DisplayDensity.QUARTER_HOUR -> Triple(Calendar.MINUTE, "刻", "Q")
+                    DisplayDensity.MINUTE -> Triple(Calendar.MINUTE, "分", "")
+                    else -> return SegmentBuildResult(emptyList())
+                }
+                val stepAmount = if (density == DisplayDensity.QUARTER_HOUR) 15 else 1
+                val list = ArrayList<TimeSegment>()
+                val cursor = Calendar.getInstance(timeZone).apply { timeInMillis = scopeStartMillis }
+                var idx = 0
+                val maxSegments = 450
+                while (cursor.timeInMillis < scopeEndMillis && idx < maxSegments) {
+                    val segStart = cursor.timeInMillis
+                    cursor.add(calField, stepAmount)
+                    val segEnd = cursor.timeInMillis.coerceAtMost(scopeEndMillis)
+                    val num = idx + 1
+                    val shortLbl = when {
+                        prefix.isEmpty() -> twoDigit(num)
+                        else -> "$prefix$num"
+                    }
+                    list += makeSegment(
+                        index = idx,
+                        label = "第 $num $unitName",
+                        shortLabel = shortLbl,
+                        rangeText = formatDateTimeRange(segStart, segEnd, timeZone),
+                        startMs = segStart,
+                        endMs = segEnd,
+                        groupIndex = 0,
+                        indexInGroup = idx
+                    )
+                    idx++
+                }
+                SegmentBuildResult(list, groupCount = 1, maxColumns = 10)
+            }
+
+            TimeScope.QUARTER_HOUR -> when (density) {
+                DisplayDensity.MINUTE -> {
+                    val list = ArrayList<TimeSegment>(15)
+                    val datePrefix = today.formatMonthDay()
+                    val span = max(1L, scopeEndMillis - scopeStartMillis)
+                    val baseMin = nowQuarterHourIndex * 15
+                    val hStr = twoDigit(nowHour)
+                    val nextHStr = if (nowHour == 23) "24" else twoDigit(nowHour + 1)
+                    for (m in 0 until 15) {
+                        val absMin = baseMin + m
+                        val startMs = scopeStartMillis + (span * m) / 15L
+                        val endMs = if (m == 14) scopeEndMillis else scopeStartMillis + (span * (m + 1)) / 15L
+                        val mStr = twoDigit(absMin)
+                        val endLabel = if (absMin == 59) "$nextHStr:00" else "$hStr:${twoDigit(absMin + 1)}"
+                        val timeLabel = "$hStr:$mStr"
+                        list += makeSegment(
+                            index = m,
+                            label = timeLabel,
+                            shortLabel = mStr,
+                            rangeText = "$datePrefix $timeLabel – $endLabel",
+                            startMs = startMs,
+                            endMs = endMs,
+                            groupIndex = 0,
+                            indexInGroup = m
+                        )
+                    }
+                    SegmentBuildResult(list, groupCount = 1, maxColumns = 5)
+                }
+                else -> SegmentBuildResult(emptyList())
+            }
+
             TimeScope.HOUR -> when (density) {
                 DisplayDensity.QUARTER_HOUR -> {
                     val list = ArrayList<TimeSegment>(4)
@@ -888,6 +1077,7 @@ object TimeCalendarEngine {
         hour: Int,
         minute: Int,
         lifeConfig: LifeConfig,
+        customDuration: CustomDurationConfig,
         currentSegment: TimeSegment?,
         totalUnits: Int
     ): String {
@@ -895,6 +1085,8 @@ object TimeCalendarEngine {
             return "${currentSegment.shortLabel} · ${currentSegment.index + 1}/$totalUnits"
         }
         return when (scope) {
+            TimeScope.CUSTOM -> customDuration.formatDurationLabel()
+            TimeScope.QUARTER_HOUR -> "${twoDigit(hour)}:${twoDigit(minute)}"
             TimeScope.HOUR -> "${twoDigit(hour)}:${twoDigit(minute)}"
             TimeScope.TODAY -> "%02d:%02d".format(hour, minute)
             TimeScope.WEEK -> "${WEEKDAY_NAMES_CN[dayOfWeekMon1(today) - 1]} · ${today.formatMonthDay()}"
@@ -927,6 +1119,17 @@ object TimeCalendarEngine {
         val days = totalHours / 24
 
         return when (scope) {
+            TimeScope.CUSTOM -> when {
+                days >= 365 -> {
+                    val wholeYears = floor(days / 365.2425).toLong()
+                    val remDays = (days - wholeYears * 365.2425).toLong().coerceAtLeast(0L)
+                    "${wholeYears}年 ${remDays}天 %02d:%02d".format(hours, minutes)
+                }
+                days > 0 -> "${days}天 %02d:%02d:%02d".format(hours, minutes, seconds)
+                totalHours > 0 -> "%02d:%02d:%02d".format(totalHours, minutes, seconds)
+                else -> "%02d:%02d".format(minutes, seconds)
+            }
+            TimeScope.QUARTER_HOUR -> "%02d:%02d".format(minutes, seconds)
             TimeScope.HOUR -> if (totalHours > 0) "%02d:%02d:%02d".format(totalHours, minutes, seconds)
             else "%02d:%02d".format(minutes, seconds)
             TimeScope.TODAY -> "%02d:%02d:%02d".format(totalHours, minutes, seconds)
@@ -954,6 +1157,17 @@ object TimeCalendarEngine {
         val days = totalHours / 24
 
         return when (scope) {
+            TimeScope.CUSTOM -> when {
+                days >= 365 -> {
+                    val years = floor(days / 365.2425).toLong()
+                    val remDays = (days - years * 365.2425).toLong().coerceAtLeast(0L)
+                    "剩餘 ${years}年 ${remDays}天"
+                }
+                days > 0 -> "剩餘 ${days}天 %02d時".format(hours)
+                totalHours > 0 -> "剩餘 %02d時 %02d分".format(totalHours, minutes)
+                else -> "剩餘 %02d:%02d".format(minutes, seconds)
+            }
+            TimeScope.QUARTER_HOUR -> "剩餘 %02d:%02d".format(minutes, seconds)
             TimeScope.HOUR -> if (totalHours > 0) "剩餘 %02d:%02d:%02d".format(totalHours, minutes, seconds)
             else "剩餘 %02d:%02d".format(minutes, seconds)
             TimeScope.TODAY -> "剩餘 %02d:%02d:%02d".format(totalHours, minutes, seconds)
@@ -966,6 +1180,17 @@ object TimeCalendarEngine {
             else "剩餘 %02d時 %02d分".format(hours, minutes)
         }
     }
+
+    fun effectivePercentProgress(progress: Double, mode: PercentDisplayMode): Double {
+        val clamped = if (progress.isFinite()) progress.coerceIn(0.0, 1.0) else 0.0
+        return if (mode == PercentDisplayMode.REMAINING) 1.0 - clamped else clamped
+    }
+
+    fun formatPercentForMode(
+        progress: Double,
+        mode: PercentDisplayMode,
+        decimals: Int = 2
+    ): String = formatPercent(effectivePercentProgress(progress, mode), decimals)
 
     fun formatPercent(progress: Double, decimals: Int = 2): String {
         val clamped = if (progress.isFinite()) progress.coerceIn(0.0, 1.0) else 0.0

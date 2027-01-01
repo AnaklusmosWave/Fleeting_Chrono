@@ -10,6 +10,8 @@ enum class VisualizationMode(val label: String) {
 }
 
 enum class TimeScope(val label: String) {
+    CUSTOM("自訂"),
+    QUARTER_HOUR("本刻"),
     HOUR("本時"),
     TODAY("本日"),
     WEEK("本週"),
@@ -40,6 +42,11 @@ enum class ThemeMode(val label: String) {
     SYSTEM("跟隨系統"),
     LIGHT("淺色"),
     DARK("深色")
+}
+
+enum class PercentDisplayMode(val label: String) {
+    ELAPSED("已過"),
+    REMAINING("剩餘")
 }
 
 enum class SegmentStatus(val label: String) {
@@ -77,6 +84,55 @@ data class LifeConfig(
     }
 }
 
+data class CustomDurationConfig(
+    val years: Int = 0,
+    val months: Int = 0,
+    val days: Int = 7,
+    val hours: Int = 0,
+    val minutes: Int = 0,
+    val startMillis: Long = 0L
+) {
+    val clampedYears: Int get() = years.coerceIn(0, MAX_YEARS)
+    val clampedMonths: Int get() = months.coerceIn(0, MAX_MONTHS)
+    val clampedDays: Int get() = days.coerceIn(0, MAX_DAYS)
+    val clampedHours: Int get() = hours.coerceIn(0, MAX_HOURS)
+    val clampedMinutes: Int get() = minutes.coerceIn(0, MAX_MINUTES)
+
+    val hasPositiveDuration: Boolean
+        get() = clampedYears > 0 || clampedMonths > 0 || clampedDays > 0 || clampedHours > 0 || clampedMinutes > 0
+
+    /** Approximate total duration in minutes used for selecting sensible density options. */
+    val approxTotalMinutes: Long
+        get() {
+            val mins = clampedYears * 365L * 24L * 60L +
+                clampedMonths * 30L * 24L * 60L +
+                clampedDays * 24L * 60L +
+                clampedHours * 60L +
+                clampedMinutes
+            return mins.coerceAtLeast(1L)
+        }
+
+    fun formatDurationLabel(): String {
+        if (!hasPositiveDuration) return "1分"
+        val parts = buildList {
+            if (clampedYears > 0) add("${clampedYears}年")
+            if (clampedMonths > 0) add("${clampedMonths}月")
+            if (clampedDays > 0) add("${clampedDays}天")
+            if (clampedHours > 0) add("${clampedHours}時")
+            if (clampedMinutes > 0) add("${clampedMinutes}分")
+        }
+        return parts.joinToString("")
+    }
+
+    companion object {
+        const val MAX_YEARS = 100
+        const val MAX_MONTHS = 11
+        const val MAX_DAYS = 365
+        const val MAX_HOURS = 23
+        const val MAX_MINUTES = 59
+    }
+}
+
 data class TimePreferences(
     val mode: VisualizationMode = VisualizationMode.RING,
     val scope: TimeScope = TimeScope.YEAR,
@@ -84,9 +140,12 @@ data class TimePreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val weekStartDay: WeekStartDay = WeekStartDay.MONDAY,
     val showScaleLabels: Boolean = true,
+    val showElapsedRemaining: Boolean = true,
+    val percentDisplayMode: PercentDisplayMode = PercentDisplayMode.ELAPSED,
     val persistentNotificationEnabled: Boolean = false,
     val percentDecimals: Int = DEFAULT_PERCENT_DECIMALS,
-    val lifeConfig: LifeConfig = LifeConfig()
+    val lifeConfig: LifeConfig = LifeConfig(),
+    val customDuration: CustomDurationConfig = CustomDurationConfig()
 ) {
     companion object {
         const val MIN_PERCENT_DECIMALS = 0
@@ -153,8 +212,32 @@ data class TimeSnapshot(
  */
 object ViewCombinationRules {
 
-    fun availableDensities(scope: TimeScope, mode: VisualizationMode): List<DisplayDensity> {
+    fun availableDensities(
+        scope: TimeScope,
+        mode: VisualizationMode,
+        customDuration: CustomDurationConfig = CustomDurationConfig()
+    ): List<DisplayDensity> {
         val base = when (scope) {
+            TimeScope.CUSTOM -> buildList {
+                add(DisplayDensity.CONTINUOUS)
+                val totalMin = customDuration.approxTotalMinutes
+                val totalHours = totalMin / 60.0
+                val totalDays = totalHours / 24.0
+                val totalWeeks = totalDays / 7.0
+                val totalMonths = totalDays / 30.0
+                val totalYears = totalDays / 365.0
+                if (totalMin in 2L..180L) add(DisplayDensity.MINUTE)
+                if (totalMin in 30L..1440L) add(DisplayDensity.QUARTER_HOUR)
+                if (totalHours in 2.0..168.0) add(DisplayDensity.HOUR)
+                if (totalDays in 2.0..400.0) add(DisplayDensity.DAY)
+                if (totalWeeks in 2.0..160.0) add(DisplayDensity.WEEK)
+                if (totalMonths in 2.0..120.0) add(DisplayDensity.MONTH)
+                if (totalYears >= 2.0) add(DisplayDensity.YEAR)
+            }
+            TimeScope.QUARTER_HOUR -> listOf(
+                DisplayDensity.CONTINUOUS,
+                DisplayDensity.MINUTE
+            )
             TimeScope.HOUR -> listOf(
                 DisplayDensity.CONTINUOUS,
                 DisplayDensity.MINUTE,
@@ -198,17 +281,25 @@ object ViewCombinationRules {
             )
         }
         return if (mode == VisualizationMode.GRID) {
-            base.filter { it != DisplayDensity.CONTINUOUS }
+            val filtered = base.filter { it != DisplayDensity.CONTINUOUS }
+            if (filtered.isNotEmpty()) filtered else listOf(DisplayDensity.CONTINUOUS)
         } else {
             base
         }
     }
 
-    fun defaultDensity(scope: TimeScope, mode: VisualizationMode): DisplayDensity {
+    fun defaultDensity(
+        scope: TimeScope,
+        mode: VisualizationMode,
+        customDuration: CustomDurationConfig = CustomDurationConfig()
+    ): DisplayDensity {
         return when (mode) {
             VisualizationMode.RING -> DisplayDensity.CONTINUOUS
             VisualizationMode.HOURGLASS -> DisplayDensity.CONTINUOUS
             VisualizationMode.GRID -> when (scope) {
+                TimeScope.CUSTOM -> availableDensities(scope, mode, customDuration).firstOrNull()
+                    ?: DisplayDensity.CONTINUOUS
+                TimeScope.QUARTER_HOUR -> DisplayDensity.MINUTE
                 TimeScope.HOUR -> DisplayDensity.MINUTE
                 TimeScope.TODAY -> DisplayDensity.HOUR
                 TimeScope.WEEK -> DisplayDensity.DAY
@@ -223,10 +314,11 @@ object ViewCombinationRules {
     fun resolveDensity(
         scope: TimeScope,
         mode: VisualizationMode,
-        requested: DisplayDensity
+        requested: DisplayDensity,
+        customDuration: CustomDurationConfig = CustomDurationConfig()
     ): DisplayDensity {
-        val valid = availableDensities(scope, mode)
-        return if (requested in valid) requested else defaultDensity(scope, mode)
+        val valid = availableDensities(scope, mode, customDuration)
+        return if (requested in valid) requested else defaultDensity(scope, mode, customDuration)
     }
 
     /**
